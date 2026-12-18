@@ -156,10 +156,17 @@ function languageScreen(focusChoice) {
   if (focusChoice) document.querySelector(`#choose-${focusChoice}`).focus();
   clearTimeout(languageTimer);
   const confirm = document.querySelector('#confirm-language');
+  const label = confirm.textContent;
   function unlock() {
     const wait = 3000 - (performance.now() - selectedAt);
-    if (wait > 0) languageTimer = setTimeout(unlock, Math.ceil(wait));
-    else confirm.disabled = false;
+    const seconds = Math.ceil(wait / 1000);
+    if (seconds > 0) {
+      confirm.textContent = say(`${label}（${seconds} 秒）`, `${label} (${seconds}s)`);
+      languageTimer = setTimeout(unlock, Math.ceil(wait - (seconds - 1) * 1000));
+      return;
+    }
+    confirm.textContent = label;
+    confirm.disabled = false;
   }
   unlock();
   confirm.onclick = () => {
