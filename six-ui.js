@@ -85,7 +85,7 @@ const uncertainty = {
   prefer_not: ['不愿回答', 'Prefer not to answer'],
 };
 
-let language = 'zh';
+let language = 'en';
 let languageLocked = false;
 let selectedAt = 0;
 let languageTimer;
@@ -158,6 +158,11 @@ function languageScreen(focusChoice) {
   const confirm = document.querySelector('#confirm-language');
   const label = confirm.textContent;
   function unlock() {
+    if (!selectedAt) {
+      confirm.disabled = true;
+      confirm.textContent = label;
+      return;
+    }
     const wait = 3000 - (performance.now() - selectedAt);
     const seconds = Math.ceil(wait / 1000);
     if (seconds > 0) {
@@ -700,5 +705,5 @@ function debriefScreen() {
 }
 
 note('interface', 'six_ui_v3');
-selectedAt = performance.now();
+selectedAt = Math.max(1, performance.now());
 languageScreen();

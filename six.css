@@ -181,3 +181,38 @@ legend { font-weight: 650; margin-bottom: 6px; padding: 0; line-height: 1.45; }
 }
 
 button:active:enabled { box-shadow: inset 0 0 0 1px currentColor; }
+
+/* The entry language screen is a full, centered card on wide displays and keeps
+   comfortable margins on phones. Short landscape viewports remain scrollable. */
+#study:has(.language-choice) {
+  min-height: calc(100dvh - 60px);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding-block: clamp(20px, 6vh, 64px);
+}
+.page:has(.language-choice) {
+  width: min(100%, 760px);
+  max-width: 760px;
+  padding: clamp(22px, 4vw, 42px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 28px #202b340d;
+}
+.page:has(.language-choice) h1 { font-size: clamp(1.55rem, 3.2vw, 2.1rem); }
+.page:has(.language-choice) > p { max-width: 62ch; }
+.page:has(.language-choice) .language-choice { width: min(100%, 560px); }
+.page:has(.language-choice) .language-choice .button { flex: 1 1 12rem; min-width: 0; min-height: 72px; }
+.page:has(.language-choice) .actions { margin-top: 16px; }
+.page:has(.language-choice) #confirm-language { min-width: min(100%, 270px); min-height: 50px; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  #study:has(.language-choice) { padding-block: 20px 28px; }
+  .page:has(.language-choice) { padding: 22px 18px; }
+  .page:has(.language-choice) .language-choice { gap: 10px; margin-block: 20px 16px; }
+  .page:has(.language-choice) .language-choice .button { flex-basis: 7rem; min-height: 62px; }
+  .page:has(.language-choice) #confirm-language { width: 100%; white-space: normal; }
+}
+@media (max-height: 560px) {
+  #study:has(.language-choice) { align-content: start; }
+}
