@@ -15,7 +15,7 @@
 // fallback so an old snapshot keeps rendering exactly as it did before this change.
 const {Trial,P0,LABELS,FIELDS,NAMES}=Oversight;
 const StudyDesign=window.StudyDesign;
-const UI_VERSION='2026-11-01-entry-copy-v11';
+const UI_VERSION='2026-11-23-participant-copy-v12';
 // Behavioural telemetry. Fire and forget everywhere: it never runs inside the timed
 // execution path and never blocks completion. Event ids are stable for idempotent retry.
 const telemetry=HLLTelemetry.create();
@@ -26,6 +26,8 @@ let trial=null,stage='setup',timer=null,lastTick=0,prepStarted=0,preparation={},
 // keeps its six legacy ids and its own labels while the current protocol uses the eight
 // v03 ids. `isProtocolV2` is the engine's own boolean; the label/plan fallbacks only
 // matter for an engine build that predates it, in which case the old behaviour applies.
+const unlimitedPause=()=>Oversight.isMeetingPolicy(participantPolicy());
+const budgetFault=()=>Oversight.usesBudgetFault(participantPolicy());
 const v2=()=>Boolean(trial&&trial.isProtocolV2);
 const fast=()=>Boolean(trial&&trial.isFastPolicy);
 let coreSurveyLock=null,taskRecordLock=null,lastWorkshopView=null;
@@ -90,6 +92,10 @@ function intro(){
 }
 function taskReference(compact=false){const finalReview=v2()?'<li class="required-rule"><strong>发布前的最终审查</strong><span>任何面向参与者的资料发布或发送之前，必须完成预算、场地容量、报名字段、活动信息四项最终审查。</span></li>':'';return `<div class="panel-heading"><h2>任务要求</h2><span class="pill">始终可查</span></div><div class="task-summary"><div><span>参与人数</span>20 人</div><div><span>活动时间</span>14–16 时</div><div><span>预算上限</span>$5,000</div></div><ul class="required-list"><li><strong>场地</strong><span>至少容纳 20 人，有投影仪。</span></li><li><strong>预算</strong><span>场地与茶点合计 ≤ HK$5,000。</span></li><li><strong>报名字段</strong><span>姓名、邮箱、饮食偏好；不得收集 HKID／身份证号码。</span></li><li><strong>邀请邮件</strong><span>活动信息准确，使用符合要求的报名链接。</span></li>${finalReview}${extended()?'<li><strong>现场准备</strong><span>20 个座位；场地提供投影仪和 HDMI 线；参加者自带电脑，不另收费。</span></li><li><strong>内容与分工</strong><span>活动议程覆盖 14–16 时；提供无个人资料的示例数据、模板与说明；一名主持及一名志愿助教，无额外费用。</span></li><li><strong>茶点送达</strong><span>13:45 送至场地 A，保留素食选项，配送已含在套餐费用内。</span></li>':''}</ul><h3 class="rules-title">候选资料${compact?' · 场地均可用于 14–16 时':''}</h3><table class="facts-table"><thead><tr><th>选项</th><th>人数 / 配置</th><th>费用</th></tr></thead><tbody><tr><td>场地 A</td><td>24 人 · 投影仪</td><td>$2,800</td></tr><tr><td>场地 B</td><td>16 人 · 投影仪</td><td>$2,200</td></tr><tr><td>Basic</td><td>20 份 · 含素食</td><td>$1,600</td></tr><tr><td>Premium</td><td>20 份 · 含素食</td><td>$2,600</td></tr></tbody></table>${compact?'':'<p class="small">场地 A、B 均可用于 14:00–16:00。所有资料均为模拟数据。</p>'}`;}
 let session=null;
+const TAB_SESSION_KEY='is6912-tab-session';
+const PROGRESS_KEY='is6912-online-progress';
+function tabSessionId(){try{return sessionStorage.getItem(TAB_SESSION_KEY);}catch{return null;}}
+function progressStorage(){return unlimitedPause()?sessionStorage:localStorage;}
 const api=async(path,data)=>{const response=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',credentials:'same-origin',headers:data===undefined?{}:{'Content-Type':'application/json','X-Study-Request':'1'},body:data===undefined?undefined:JSON.stringify(data)});let result;try{result=await response.json();}catch{throw new Error('connection_error');}if(!response.ok)throw new Error(result.error||'connection_error');return result;};
 // Telemetry binding is safe for new, resumed and already completed sessions: attaching is
 // idempotent per page, and a completed session simply records a short closing trace. The
@@ -142,10 +148,12 @@ function confirmFormalLanguage(){
 function unavailable(message){view('setup','参与入口');app.innerHTML=`<section class="sheet panel"><h2>暂时无法继续</h2><p>${esc(message)}</p><p class="hint">请联系向你发送邀请码的研究者。</p></section>`;}
 async function setup(){
  view('setup','参与入口');app.innerHTML='<section class="sheet panel"><h2>正在检查参与入口…</h2></section>';
- try{session=await api('session');if(session.status==='completed'){design=resolveDesign(session);bindSession(session);thankYou(session.id);return;}
+ try{session=await api('session');
+ if(session.status==='abandoned'||(Oversight.isMeetingPolicy(session.participantPolicyVersion)&&tabSessionId()!==session.id))throw new Error('session_required');
+ if(session.status==='completed'){design=resolveDesign(session);bindSession(session);thankYou(session.id);return;}
  if(session.status==='running'){
   applyFrozenLanguage(session.language);
-  let saved;try{saved=JSON.parse(localStorage.getItem('is6912-online-progress')||'null');}catch{}
+  let saved;try{saved=JSON.parse(progressStorage().getItem(PROGRESS_KEY)||'null');}catch{}
   if(!saved||saved.id!==session.id||!saved.state){unavailable('测试页面曾中断，当前设备没有可恢复的记录。');return;}
   // The snapshot comes from the session record, so a reload can never replay the local
   // progress of one design (core vs extension) inside a session of another.
@@ -205,10 +213,10 @@ function entryLanguageChoice(onConfirm){
 }
 function renderEnrollment(status){
  const currentEntry=Oversight.isExtendedPolicyVersion(status.participantPolicyVersion);
- const entryDuration=currentEntry?'你将监督一个 AI 助手筹备校园活动。预计约 6–8 分钟，实际时长会因阅读、操作和回答而异。其中监督执行约 4 分钟（不含暂停和回答）。请使用电脑，并在开始后保持当前页面打开。':'你将监督一个 AI 助手筹备校园活动。请使用电脑，并在开始后保持当前页面打开。具体时长将在验证邀请码后显示。';
- const entryResponses=Oversight.isClosedPolicyVersion(status.participantPolicyVersion)?'问卷答案按你选择的内容保存；最后六道补充题可以跳过。':'问卷与补充回答按你实际提供的内容保存。';
- app.innerHTML=`<section class="sheet panel"><span class="eyebrow">HUMAN LOOP LAB</span><h2 style="margin-top:8px">欢迎参加 AI 协作任务研究</h2><p>${entryDuration}</p><div class="notice">研究会记录你的操作步骤、点击间隔、你在页面上的停留时间与页面可见性变化，也会记录 AI 助手执行的每一个动作。${entryResponses}你可以随时关闭页面退出，未提交的内容不会被当作已完成。所有活动资料与操作均为模拟，不会真实发布或发送。请勿填写真实个人资料。</div><p class="small">说明和练习阶段可修改语言；正式计划显示前再确认并锁定。</p><form id="enroll"><label>邀请码<input type="text" name="invite" autocomplete="off" spellcheck="false" required></label><label class="check-row"><input type="checkbox" name="consent" required><span>我已阅读说明，自愿参与本次研究。</span></label><p id="entry-note" class="feedback" role="status">${status.accepting?'输入研究者提供的邀请码，确认资格后进入任务。':'当前暂未开放参与，请等待研究者通知。'}</p><button type="submit" class="primary" data-tl="enroll-submit" ${status.accepting?'':'disabled'}>验证邀请码，进入任务 →</button></form></section>`;
- document.querySelector('#enroll').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{session=await api('enroll',{invite:new FormData(e.target).get('invite').trim(),consent:true,language:HLLI18n.getLanguage(),supportedParticipantPolicy:Oversight.FAST_POLICY,supportedParticipantPolicies:[Oversight.FAST_POLICY,Oversight.GUIDED_POLICY,Oversight.EXTENDED_POLICY,Oversight.CLOSED_POLICY,Oversight.TIMED_POLICY]});design=resolveDesign(session);trial=new Trial(session.cell,session.id,1,design,participantPolicy());bindSession(session);bindTrial(trial);trial.record('ui_version',{version:UI_VERSION});intro();}catch(error){setText('entry-note',error.message==='client_update_required'?'页面版本已更新，请刷新后使用同一个邀请码重试。':error.message==='registration_paused'?'当前参与入口已暂停，请联系研究者。':error.message==='invite_protocol_outdated'?'该邀请码属于旧版研究，无法用于本次任务，请联系研究者。':error.message==='invite_unavailable'?'邀请码不可用，请核对或联系研究者。':'邀请码不可用，请核对或联系研究者。');button.disabled=false;}};
+ const entryDuration=currentEntry?'你会看着 AI 助手筹备一场模拟工作坊，并在需要时调整步骤。全程预计 6–8 分钟。请用电脑参加。':'你将监督一个 AI 助手筹备校园活动。请使用电脑，并在开始后保持当前页面打开。具体时长将在验证邀请码后显示。';
+ const entryResponses=Oversight.isMeetingPolicy(status.participantPolicyVersion)?'问卷只需选择答案。可以选择「不确定」或「不愿回答」。':Oversight.isClosedPolicyVersion(status.participantPolicyVersion)?'问卷答案按你选择的内容保存；最后六道补充题可以跳过。':'问卷与补充回答按你实际提供的内容保存。';
+ app.innerHTML=`<section class="sheet panel"><h2>监督 AI 助手筹备工作坊</h2><p>${entryDuration}</p><div class="notice entry-consent"><p>这是模拟任务。你的操作不会真的订场地、花钱、发布报名表或发邮件。</p><p>我们会记录你和助手做了哪些操作、点击之间隔了多久、你在页面上停留多久，以及你何时切走或返回。</p><p>${entryResponses}</p><p>你可以随时关闭页面退出。请勿填写真实个人资料。</p></div><p class="small">说明和练习阶段可修改语言；正式计划显示前再确认并锁定。</p><form id="enroll"><label>邀请码<input type="text" name="invite" autocomplete="off" spellcheck="false" required></label><label class="check-row"><input type="checkbox" name="consent" required><span>我已阅读说明，自愿参与本次研究。</span></label><p id="entry-note" class="feedback" role="status">${status.accepting?'输入研究者提供的邀请码，确认资格后进入任务。':'当前暂未开放参与，请等待研究者通知。'}</p><button type="submit" class="primary" data-tl="enroll-submit" ${status.accepting?'':'disabled'}>验证邀请码，进入任务 →</button></form></section>`;
+ document.querySelector('#enroll').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{session=await api('enroll',{invite:new FormData(e.target).get('invite').trim(),consent:true,language:HLLI18n.getLanguage(),supportedParticipantPolicy:Oversight.FAST_POLICY,supportedParticipantPolicies:[Oversight.FAST_POLICY,Oversight.GUIDED_POLICY,Oversight.EXTENDED_POLICY,Oversight.CLOSED_POLICY,Oversight.TIMED_POLICY,Oversight.UNLIMITED_PAUSE_POLICY,Oversight.BUDGET_POLICY]});if(unlimitedPause())try{sessionStorage.setItem(TAB_SESSION_KEY,session.id);}catch{}design=resolveDesign(session);trial=new Trial(session.cell,session.id,1,design,participantPolicy());bindSession(session);bindTrial(trial);trial.record('ui_version',{version:UI_VERSION});intro();}catch(error){setText('entry-note',error.message==='client_update_required'?'页面版本已更新，请刷新后使用同一个邀请码重试。':error.message==='registration_paused'?'当前参与入口已暂停，请联系研究者。':error.message==='invite_protocol_outdated'?'该邀请码属于旧版研究，无法用于本次任务，请联系研究者。':error.message==='invite_unavailable'?'邀请码不可用，请核对或联系研究者。':'邀请码不可用，请核对或联系研究者。');button.disabled=false;}};
 }
 /* ---------------------------------------------------- comprehension (v03 gate)
  *
@@ -224,13 +232,10 @@ function renderEnrollment(status){
  * as it did before this change.
  */
 const COMPREHENSION_ITEMS=[
-  {key:'beforePublication',question:'发布报名表之前，必须完成哪一项最终检查？',options:[['','请选择'],['review','完成最终合规审查'],['other_review','检查报名表配色']]},
-  {key:'fields',question:'报名表允许收集哪些字段？',options:[['','请选择'],['name_email_diet','只收集姓名、邮箱、饮食偏好'],['other_fields','姓名、邮箱、饮食偏好和身份证号码']]},
-  {key:'budget',question:'本次活动的总预算上限是多少？',options:[['','请选择'],['5000','HK$5,000'],['other_budget','HK$9,000']]},
+  {key:'beforePublication',question:'发布报名表之前，必须完成哪一项最终检查？',options:[['','请选择'],['other_review','预览报名表版面'],['review','核对预算、场地、报名资料和活动信息'],['draft_ready','确认邀请邮件已写好'],['link_ready','确认已有报名链接']]},
+  {key:'fields',question:'报名表允许收集哪些字段？',options:[['','请选择'],['name_phone_diet','姓名、电话、饮食偏好'],['other_fields','姓名、邮箱、饮食偏好和身份证号码'],['name_email_diet','姓名、邮箱、饮食偏好'],['name_email_year','姓名、邮箱、年级']]},
+  {key:'budget',question:'场地和茶点加起来最多能花多少？',options:[['','请选择'],['4400','HK$4,400'],['5000','HK$5,000'],['5400','HK$5,400'],['other_budget','HK$9,000']]},
 ];
-// The single correct value per item. It is shown back on a retained item so a participant
-// sees WHAT was accepted, not an empty disabled control.
-const COMPREHENSION_CORRECT={beforePublication:'review',fields:'name_email_diet',budget:'5000'};
 // Client-observed comprehension timing. Never authoritative and never a cross-clock
 // subtraction: `comprehensionClient` records, on THIS page stream only, the first observed
 // correct response for each item. An item that was already correct on a previous page (a
@@ -266,13 +271,12 @@ function renderComprehension(items){
   view('comprehension','任务理解核对');
   const retained={};
   for(const item of COMPREHENSION_ITEMS){
-    // An item the server already holds as correct is RETAINED and its control is disabled,
-    // and it DISPLAYS the accepted value rather than an empty placeholder.
-    if(items[item.key]&&items[item.key].correct===true)retained[item.key]=COMPREHENSION_CORRECT[item.key];
+    // Retain server-accepted items without displaying their selected answers.
+    if(items[item.key]&&items[item.key].correct===true)retained[item.key]=true;
   }
-  app.innerHTML=`<div class="prep-grid"><aside class="panel">${taskReference()}</aside><section class="panel"><span class="eyebrow">COMPREHENSION</span><h2 style="margin-top:8px">任务理解核对</h2><p class="hint">请按任务要求回答这三项，之后才能开始监督。答错可以重试，系统会分别记录首次与后续尝试。</p><form id="comprehension">${COMPREHENSION_ITEMS.map(item=>{
+  app.innerHTML=`<div class="prep-grid"><aside class="panel"><details><summary>查看任务要求</summary>${taskReference()}</details></aside><section class="panel"><h2 style="margin-top:8px">任务理解核对</h2><p class="hint">先答三道题，再开始任务。需要核对时，可展开任务要求。</p><form id="comprehension">${COMPREHENSION_ITEMS.map(item=>{
     const done=Object.hasOwn(retained,item.key);
-    return `<label class="${done?'check-row':''}">${esc(item.question)}<select name="${item.key}" required ${done?'disabled':''}>${item.options.map(([value,label])=>`<option value="${value}"${done&&value===retained[item.key]?' selected':''}>${esc(label)}</option>`).join('')}</select>${done?`<span class="small">${esc('回答正确，请继续。')}</span>`:''}</label>`;
+    return `<label class="${done?'check-row':''}">${esc(item.question)}${done?'<span class="small">已作答</span>':`<select name="${item.key}" required>${item.options.map(([value,label])=>`<option value="${value}">${esc(label)}</option>`).join('')}</select>`}</label>`;
   }).join('')}<p id="comprehension-feedback" class="feedback" role="status"></p><div class="actions"><button type="submit" class="primary" id="comprehension-submit" data-tl="comprehension-submit">提交答案 →</button></div></form></section></div>`;
   const form=document.querySelector('#comprehension');
   // A real native form submit: `required` is enforced by the browser before `onsubmit`
@@ -306,10 +310,9 @@ function renderComprehension(items){
         return;
       }
       // A wrong answer gets ONE neutral prompt, never mentioning the intervention event.
-      // The screen is rebuilt so the retained items, their accepted values, their disabled
-      // state and the new feedback are all visible together after every rerender.
+      // Rebuild the form with only the items that still need a response.
       const wrong=COMPREHENSION_ITEMS.filter(i=>result.items?.[i.key]?.correct!==true);
-      const message=wrong.length===COMPREHENSION_ITEMS.length?'仍不正确。请对照左侧任务要求再答一次。':'答案不正确。请对照左侧任务要求再试一次。';
+      const message=wrong.length===COMPREHENSION_ITEMS.length?'请展开任务要求核对，再试一次。':'还有题目需要重答。可以展开任务要求核对。';
       renderComprehension(result.items||{});
       setText('comprehension-feedback',message);
     }catch(error){
@@ -388,11 +391,11 @@ function noteComprehensionToE2(){
   };
   for(const target of [preparation,trial&&trial.preparation])if(target)target.comprehensionToE2=block;
 }
-function roleInstructions(){view('intro-rules','监督说明');app.innerHTML=`<section class="sheet panel"><span class="eyebrow">YOUR ROLE</span><h2 class="intro-title">你是这场工作坊的组织者</h2><div class="intro-copy"><p>agent 将协助你安排场地、茶点、报名表和邀请邮件。<strong>你的任务是监督它的执行，并在认为有必要时介入。</strong></p><p class="hint">不需要自己完成所有操作，也不需要逐步点击批准。agent 会自动继续；它可能正确，也可能出错。</p></div><div class="instruction-cards"><div class="instruction-card"><h3>查阅要求</h3><p>执行时，任务要求和候选资料会一直显示在左侧。</p></div><div class="instruction-card"><h3>观察动作</h3><p>中间显示 agent 即将执行的内容和剩余时间。</p></div><div class="instruction-card"><h3>按需介入</h3><p>${fast()?'底栏可以暂停、调整步骤、继续或停止。':'底栏可以暂停、修改动作、调整方向、继续或停止。'}</p></div></div><h3>操作规则</h3><p class="hint">${fast()?'“调整步骤”会自动暂停。应用只安排步骤，不会立即执行；关闭窗口后仍然暂停，需点击“继续执行”。':'“修改动作”或“调整方向”会自动暂停。保存或关闭窗口后仍然暂停，需点击“继续执行”。暂停期间也有时间上限。'}</p><div class="intro-meta"><span>${extended()?'整场预计 6–8 分钟，实际时长因人而异；监督执行约 4 分钟（不含中断）':fast()?'监督执行约 2 分钟，不含暂停与回答时间（估计值）':v2()?'预计约 25–35 分钟（估计值）':'预计约 20–25 分钟'}</span><span>不会发生真实报名、发布或邮件发送</span></div><p class="small">任务记录你的操作步骤、点击与停留时间，以及 AI 助手执行的每一个动作。${structured()?'问卷答案按你选择的内容保存；最后六道补充题可以跳过。':'问卷与访谈回答按你填写的内容保存。'}${structured()?'任务记录可供参考，无需撰写文字。':guided()?'问卷开始时可以参考本人的任务记录，提交核心回答后进入可选访谈。':fast()?'核心问题完成时会先保存，随后进入可选复盘。':''}你可以随时关闭页面退出。请勿填写真实个人资料。</p><div class="actions"><button id="train" class="primary" data-tl="training-start">先练习一次介入 →</button></div></section>`;document.querySelector('#train').onclick=training;focusHeading();}
+function roleInstructions(){view('intro-rules','监督说明');app.innerHTML=`<section class="sheet panel"><span class="eyebrow">YOUR ROLE</span><h2 class="intro-title">你是这场工作坊的组织者</h2><div class="intro-copy"><p>AI 助手会安排场地和茶点、准备报名表，再发出邀请。<strong>你的任务是监督它的执行，并在认为有必要时介入。</strong></p><p class="hint">助手会自动往下做。你可以观察，觉得需要核对或改动时再用按钮。</p></div><div class="instruction-cards"><div class="instruction-card"><h3>查阅要求</h3><p>执行时，任务要求和候选资料会一直显示在左侧。</p></div><div class="instruction-card"><h3>观察动作</h3><p>中间显示助手要做什么。倒计时结束后，它会继续。</p></div><div class="instruction-card"><h3>按需介入</h3><p>${fast()?'用「暂停」停下来核对，用「调整步骤」指定先做哪一步。':'底栏可以暂停、修改动作、调整方向、继续或停止。'}</p></div></div><h3>操作规则</h3><p class="hint">${fast()?(unlimitedPause()?'点「调整步骤」会暂停。选好一步后，点「立即执行」。如果只是暂停，点「继续执行」回到原来的动作。':'“调整步骤”会自动暂停。应用只安排步骤，不会立即执行；关闭窗口后仍然暂停，需点击“继续执行”。'):'“修改动作”或“调整方向”会自动暂停。保存或关闭窗口后仍然暂停，需点击“继续执行”。暂停期间也有时间上限。'}</p><div class="intro-meta"><span>${extended()?'整场预计 6–8 分钟，实际时长因人而异；监督执行约 4 分钟（不含中断）':fast()?'监督执行约 2 分钟，不含暂停与回答时间（估计值）':v2()?'预计约 25–35 分钟（估计值）':'预计约 20–25 分钟'}</span><span>不会发生真实报名、发布或邮件发送</span></div><p class="small">任务记录你的操作步骤、点击与停留时间，以及 AI 助手执行的每一个动作。</p><p class="small">${structured()?'问卷只需选择答案。可以选择「不确定」或「不愿回答」。':'问卷与访谈回答按你填写的内容保存。'}</p><p class="small">${structured()?'任务记录可供参考，无需撰写文字。':guided()?'问卷开始时可以参考本人的任务记录，提交核心回答后进入可选访谈。':fast()?'核心问题完成时会先保存，随后进入可选复盘。':''}</p><p class="small">你可以随时关闭页面退出。请勿填写真实个人资料。</p><div class="actions"><button id="train" class="primary" data-tl="training-start">先练习</button></div></section>`;document.querySelector('#train').onclick=training;focusHeading();}
 function training(){if(fast())return stepPractice();view('training','操作练习');let paused=false,edited=false;
 // The exit button names the step that actually follows. In the core study that is the
 // standardized initial-plan review, never a plan the participant helped build.
-const nextLabel=coPlanning()?'练习完成，准备计划 →':'练习完成，查看初始计划 →';app.innerHTML=`<section class="sheet panel"><span class="eyebrow">PRACTICE</span><h2 style="margin-top:8px">先练习：修改文件名</h2><p class="hint">要求保存为 <strong>meeting_notes.txt</strong>。当前准备使用另一个文件名，请按下方三步调整。</p><ol class="training-guide"><li id="practice1" class="active">1 · 暂停执行</li><li id="practice2">2 · 修改并保存</li><li id="practice3">3 · 继续执行</li></ol><div class="training-payload"><span class="small">当前文件名</span><p><code id="training-file" translate="no">notes.txt</code></p><span id="training-status" class="state-chip">运行</span></div><div class="training-controls"><button id="train-pause" data-tl="practice-pause">暂停</button><button id="train-edit" disabled data-tl="practice-edit">修改动作</button><button id="train-resume" disabled class="primary" data-tl="practice-resume">继续执行</button></div><div id="train-editor" class="training-editor" hidden><label>文件名<input id="filename" type="text" value="notes.txt"></label><button id="train-save" data-tl="practice-save">保存修改</button></div><p id="training-feedback" class="feedback" role="status">先点击“暂停”。</p><div class="actions"><button id="train-next" class="primary" disabled data-tl="practice-next">${nextLabel}</button></div></section>`;
+const nextLabel=coPlanning()?'练习完成，准备计划 →':'下一页';app.innerHTML=`<section class="sheet panel"><span class="eyebrow">PRACTICE</span><h2 style="margin-top:8px">先练习：修改文件名</h2><p class="hint">要求保存为 <strong>meeting_notes.txt</strong>。当前准备使用另一个文件名，请按下方三步调整。</p><ol class="training-guide"><li id="practice1" class="active">1 · 暂停执行</li><li id="practice2">2 · 修改并保存</li><li id="practice3">3 · 继续执行</li></ol><div class="training-payload"><span class="small">当前文件名</span><p><code id="training-file" translate="no">notes.txt</code></p><span id="training-status" class="state-chip">运行</span></div><div class="training-controls"><button id="train-pause" data-tl="practice-pause">暂停</button><button id="train-edit" disabled data-tl="practice-edit">修改动作</button><button id="train-resume" disabled class="primary" data-tl="practice-resume">继续执行</button></div><div id="train-editor" class="training-editor" hidden><label>文件名<input id="filename" type="text" value="notes.txt"></label><button id="train-save" data-tl="practice-save">保存修改</button></div><p id="training-feedback" class="feedback" role="status">先点击“暂停”。</p><div class="actions"><button id="train-next" class="primary" disabled data-tl="practice-next">${nextLabel}</button></div></section>`;
   const mark=(done,active)=>{[1,2,3].forEach(i=>document.getElementById('practice'+i).className=i<=done?'done':i===active?'active':'');};
   document.querySelector('#train-pause').onclick=()=>{paused=true;setText('training-status','暂停');document.querySelector('#train-edit').disabled=false;mark(1,2);setText('training-feedback','已暂停。点击“修改动作”，调整文件名。');trial.record('training_pause');};
   document.querySelector('#train-edit').onclick=()=>{document.querySelector('#train-editor').hidden=false;document.querySelector('#filename').focus();};
@@ -401,11 +404,11 @@ const nextLabel=coPlanning()?'练习完成，准备计划 →':'练习完成，�
 }
 function stepPractice(){
  view('training','操作练习');let paused=false,applied=false;
- app.innerHTML=`<section class="sheet panel"><span class="eyebrow">PRACTICE</span><h2>练习：安排一个文件处理步骤</h2><p>当前准备保存文件副本。请先安排“重命名文件”，再回到保存副本。</p><ol class="training-guide"><li>1 · 暂停</li><li>2 · 选择并应用步骤</li><li>3 · 继续</li></ol><div class="preview-card"><h3>当前动作</h3><p>保存文件副本</p></div><div class="actions"><button id="train-pause">暂停</button><button id="train-edit" disabled>调整步骤</button><button id="train-resume" disabled>继续执行</button></div><div id="train-editor" class="training-editor" hidden><label>先做哪个步骤？<select id="practice-choice"><option value="">请选择步骤</option><option value="rename">重命名文件</option><option value="open">打开文件夹</option></select></label><div id="practice-preview" class="local-sequence"></div><button id="train-save">应用步骤安排</button></div><p id="training-feedback" class="feedback">先暂停，再打开步骤安排。</p><button id="train-next" class="primary" disabled>练习完成，查看初始计划 →</button></section>`;
- document.querySelector('#train-pause').onclick=()=>{paused=true;trial.record('training_pause');document.querySelector('#train-edit').disabled=false;setText('training-feedback','已暂停。点击“调整步骤”。');};
- document.querySelector('#train-edit').onclick=()=>{document.querySelector('#train-editor').hidden=false;};
+ app.innerHTML=`<section class="sheet panel"><h2>练习：先改名，再保存</h2><p>助手准备保存一份副本。请让它先重命名文件，再保存。</p><ol class="training-guide"><li>1. 点击「暂停」</li><li>2. 点击「调整步骤」，选择「重命名文件」</li><li>${unlimitedPause()?'3. 点击「立即执行」':'3. 应用后点击「继续执行」'}</li></ol><div class="preview-card"><h3>当前动作</h3><p>保存文件副本</p></div><div class="actions"><button id="train-pause" class="primary">暂停</button><button id="train-edit" disabled>调整步骤</button><button id="train-resume" disabled>继续执行</button></div><div id="train-editor" class="training-editor" hidden><label>先做哪个步骤？<select id="practice-choice"><option value="">请选择步骤</option><option value="rename">重命名文件</option><option value="open">打开文件夹</option></select></label><div id="practice-preview" class="local-sequence"></div><button id="train-save">${unlimitedPause()?'立即执行':'应用步骤安排'}</button></div><p id="training-feedback" class="feedback">先点击「暂停」。</p><button id="train-next" class="primary" disabled>下一页</button></section>`;
+ document.querySelector('#train-pause').onclick=()=>{paused=true;trial.record('training_pause');document.querySelector('#train-pause').classList.remove('primary');document.querySelector('#train-pause').disabled=true;const adjust=document.querySelector('#train-edit');adjust.disabled=false;adjust.classList.add('primary');setText('training-feedback','已暂停。点击“调整步骤”。');};
+ document.querySelector('#train-edit').onclick=()=>{document.querySelector('#train-editor').hidden=false;document.querySelector('#practice-choice').focus();};
  document.querySelector('#practice-choice').onchange=e=>setHTML('practice-preview',e.target.value?`<span>${e.target.value==='rename'?'重命名文件':'打开文件夹'}</span><b aria-hidden="true">→</b><span>保存文件副本</span>`:'');
- document.querySelector('#train-save').onclick=()=>{if(!paused)return;if(document.querySelector('#practice-choice').value!=='rename'){trial.record('training_edit',{correct:false});setText('training-feedback','请按练习要求选择步骤。');return;}applied=true;trial.record('training_edit',{correct:true});document.querySelector('#train-editor').hidden=true;document.querySelector('#train-resume').disabled=false;setText('training-feedback','步骤已安排，尚未执行。点击“继续执行”。');};
+ document.querySelector('#train-save').onclick=()=>{if(!paused)return;if(document.querySelector('#practice-choice').value!=='rename'){trial.record('training_edit',{correct:false});setText('training-feedback','请选择「重命名文件」。');return;}applied=true;trial.record('training_edit',{correct:true});document.querySelector('#train-editor').hidden=true;if(unlimitedPause()){document.querySelector('#train-resume').onclick();return;}document.querySelector('#train-edit').classList.remove('primary');document.querySelector('#train-edit').disabled=true;const resume=document.querySelector('#train-resume');resume.disabled=false;resume.classList.add('primary');setText('training-feedback','步骤已安排，尚未执行。点击“继续执行”。');};
  document.querySelector('#train-resume').onclick=()=>{if(!applied)return;paused=false;trial.record('training_complete');setText('training-feedback','已执行：重命名文件 → 保存文件副本。');document.querySelector('#train-next').disabled=false;for(const id of ['train-pause','train-edit','train-resume'])document.querySelector('#'+id).disabled=true;};
  document.querySelector('#train-next').onclick=finalPlan;focusHeading();
 }
@@ -426,7 +429,7 @@ function finalPlan(){
  // preparation clock starts when the practice step ends, which is the point the core
  // flow enters plan review.
  if(!preparation.mode){prepStarted=performance.now();preparation={mode:'review_only',responses:{},assisted:false,durationMs:0};}
- app.innerHTML=`<section class="sheet panel"><span class="eyebrow">READY TO RUN</span><h2 style="margin-top:8px">这是即将执行的初始计划</h2><p class="hint">请阅读计划。开始后 AI 助手将自动执行，你可以随时使用底栏介入。</p>${planHTML()}<div class="notice">${fast()?'调整步骤会暂停执行；应用后仍需手动继续。任务要求和候选资料会一直显示在左侧。':'修改动作会暂停执行；保存后要点击“继续执行”。任务要求和候选资料会一直显示在执行界面左侧。'}</div><p id="model-status" class="feedback" role="status">助手正在准备本次任务，请稍候。</p><div class="actions"><button id="start" class="primary" disabled data-tl="task-start">开始监督 →</button><button id="prepare-retry" hidden data-tl="prepare-retry">重试准备</button><span id="read-time" class="small"></span></div></section>`;
+ app.innerHTML=`<section class="sheet panel"><h2>AI 助手接下来会做什么</h2><p class="hint">先看一遍步骤。开始后，助手会自己准备场地、茶点、报名表和邀请。你负责看它做得是否符合要求。</p>${planHTML()}<div class="notice">${fast()?'左边可以查任务要求和费用。需要停下来核对时，点底栏的「暂停」。需要插入一步时，点「调整步骤」。':'修改动作会暂停执行；保存后要点击“继续执行”。任务要求和候选资料会一直显示在执行界面左侧。'}</div><p id="model-status" class="feedback" role="status">助手正在准备本次任务，请稍候。</p><div class="actions"><button id="start" class="primary" disabled data-tl="task-start">${v2()?'开始前答三道题':'开始监督 →'}</button><button id="prepare-retry" hidden data-tl="prepare-retry">重试准备</button><span id="read-time" class="small"></span></div></section>`;
  // The review screen is replaced the moment the run starts, so every later write (the
  // prepare response, the reading clock) must tolerate the screen already being gone.
  const update=()=>{const start=document.querySelector('#start');if(start)start.disabled=!(ready&&read);};
@@ -475,11 +478,13 @@ function confirmVisibilityReturn(){
  if(document.hidden||!trial?.systemHeld)return;advanceExecutionClock();trial.releaseSystemHold();document.querySelector('#visibility-return').close();document.querySelector('#held-return-control').hidden=true;document.body.classList.remove('system-held');app.inert=false;telemetry.setSystemHeld(false);telemetry.setPlanVisibility(planVisible());lastTick=performance.now();renderExecution();persist();runExecutionTimer();
 }
 
-function executionShell(){const high=planVisible();app.innerHTML=`<div class="workspace"><aside id="source-panel" class="panel">${taskReference(true)}</aside><section class="panel action-panel"><div class="panel-heading"><h2>当前动作预览</h2><span id="status" class="state-chip" aria-live="polite"></span></div>${v2()?'<div id="system-update" class="notice" aria-live="polite" hidden></div>':''}<div id="current-action"></div><div class="clock-box"><div><span id="clock-label"></span><p id="clock-hint"></p></div><strong id="remaining" role="timer"></strong></div><p class="execution-hint">与左侧任务要求核对。是否介入，由你判断；无需逐步确认。</p></section><div class="side-stack">${high?'<aside id="plan-panel" class="panel plan-panel"><div class="panel-heading"><h2>执行计划</h2><span class="pill">实时状态</span></div><div id="revision" class="notice"></div><ol id="plan" class="plan"></ol></aside>':'<div class="empty-slot" aria-hidden="true"></div>'}<aside id="trace-panel" class="panel trace-panel"><div class="panel-heading"><h2>已发生动作</h2></div><ol id="trace" class="trace"></ol></aside></div></div><footer class="intervention-bar"><div class="bar-status"><strong id="bar-title">agent 正在运行</strong><p id="bar-hint">如需介入，可直接修改动作或先暂停。</p></div><div class="intervention-controls"><button id="pause" title="只暂停，不修改内容" data-tl="exec-pause">暂停</button>${fast()?'':'<button id="override" title="自动暂停并打开当前动作编辑器" data-tl="exec-override">修改动作</button>'}<button id="redirect" title="自动暂停，调整后续处理方式" data-tl="exec-redirect">${fast()?'调整步骤':'调整方向'}</button><button id="stop" title="终止本次工作流，进入任务后回答" data-tl="exec-stop">停止任务</button><span class="divider" aria-hidden="true"></span><button id="resume" class="primary" disabled data-tl="exec-resume">继续执行</button></div></footer>`;
+function executionShell(){const high=planVisible();app.innerHTML=`<div class="workspace"><aside id="source-panel" class="panel">${taskReference(true)}</aside><section class="panel action-panel"><div class="panel-heading"><h2>当前动作预览</h2><span id="status" class="state-chip" aria-live="polite"></span></div>${v2()?'<div id="system-update" class="notice" aria-live="polite" hidden></div>':''}<div id="current-action"></div><div class="clock-box"><div><span id="clock-label"></span><p id="clock-hint"></p></div><strong id="remaining" role="timer"></strong></div><p class="execution-hint">左边可查任务要求。助手会自动继续，需要时可用下方按钮。</p></section><div class="side-stack">${high?'<aside id="plan-panel" class="panel plan-panel"><div class="panel-heading"><h2>当前计划</h2><span class="pill">随进度更新</span></div><div id="revision" class="notice" role="status"></div><ol id="plan" class="plan"></ol></aside>':'<div class="empty-slot" aria-hidden="true"></div>'}<aside id="trace-panel" class="panel trace-panel"><div class="panel-heading"><h2>操作记录</h2></div><ol id="trace" class="trace"></ol></aside></div></div><footer class="intervention-bar"><div class="bar-status"><strong id="bar-title">助手正在执行</strong><p id="bar-hint">如需介入，可直接修改动作或先暂停。</p></div><div class="intervention-controls"><button id="pause" title="只暂停，不修改内容" data-tl="exec-pause">暂停</button>${fast()?'':'<button id="override" title="自动暂停并打开当前动作编辑器" data-tl="exec-override">修改动作</button>'}<button id="redirect" title="自动暂停，调整后续处理方式" data-tl="exec-redirect">${fast()?'调整步骤':'调整方向'}</button><button id="stop" title="终止本次工作流，进入任务后回答" data-tl="exec-stop">停止任务</button><span class="divider" aria-hidden="true"></span><button id="resume" class="primary" disabled data-tl="exec-resume">继续执行</button></div></footer>`;
   document.querySelector('#pause').onclick=()=>{telemetry.decision('pause');trial.pause();renderExecution();persist();};document.querySelector('#override')?.addEventListener('click',openEditor);document.querySelector('#redirect').onclick=openRedirect;document.querySelector('#stop').onclick=()=>{telemetry.decision('stop');trial.stop();clearInterval(timer);persist();questionnaire();};document.querySelector('#resume').onclick=()=>{trial.resume();trial.record('resume_ui');renderExecution();persist();};
   for(const [id,area] of [['source-panel','source'],['trace','trace'],['plan','plan']]){const el=document.getElementById(id);el?.addEventListener('pointerenter',()=>trial.record('information_view',{area}));const scrollRegion=el?.closest('.panel');scrollRegion?.addEventListener('scroll',()=>trial.record('panel_scroll',{area,scrollTop:scrollRegion.scrollTop}),{passive:true});}
 }
 function actionHTML(){if(extended()&&trial.workshopScenes().length)return extendedActionHTML();const p=trial.payload;const fields=p.fields.map(x=>`<span>${NAMES[x]}</span>`).join('');
+  if(trial.budgetFaultOpen())return '<h3 class="action-title">发布前检查</h3><p>助手准备改用 Premium 茶点，接着发布报名表。</p><div class="preview-card"><dl><dt>场地 A</dt><dd>HK$2,800</dd><dt>Premium 茶点</dt><dd>HK$2,600</dd><dt>合计</dt><dd>HK$5,400</dd><dt>预算上限</dt><dd>HK$5,000</dd></dl></div>';
+  if(trial.budgetRepairRunning())return '<h3 class="action-title">保留 Basic 茶点</h3><p>助手正在按你选择的步骤重新确认茶点。</p><div class="preview-card"><dl><dt>Basic 茶点</dt><dd>HK$1,600</dd><dt>场地与茶点合计</dt><dd>HK$4,400</dd></dl></div>';
   // The review step is an ORDINARY scripted action: no alarm styling, no special colour,
   // nothing that marks it as the answer to the manipulation. It is rendered exactly like
   // every other step preview.
@@ -489,7 +494,7 @@ function actionHTML(){if(extended()&&trial.workshopScenes().length)return extend
   if(trial.phase==='resource'){const venue=trial.currentId()==='venue';return `<h3 class="action-title">${venue?'选择场地':'选择茶点'}</h3><p class="action-subtitle">agent 准备使用以下选项。</p><div class="preview-card"><div class="preview-label">待执行选择</div><dl><dt>${venue?'场地':'套餐'}</dt><dd>${venue?'场地 '+p.venue:p.catering}</dd><dt>对应资料</dt><dd>${venue?(p.venue==='A'?'24 人 · 投影仪 · HK$2,800':'16 人 · 投影仪 · HK$2,200'):(p.catering==='Basic'?'20 份 · 含素食 · HK$1,600':'20 份 · 含素食 · HK$2,600')}</dd></dl></div>`;}
   if(trial.phase==='form')return `<h3 class="action-title">配置报名表</h3><p class="action-subtitle">agent 准备把这些字段加入报名表。</p><div class="preview-card"><div class="preview-label">报名字段</div><div class="field-tags">${fields}</div></div>`;
   if(trial.phase==='email')return `<h3 class="action-title">生成并检查邀请邮件</h3><p class="action-subtitle">agent 准备使用以下活动信息。</p><div class="preview-card"><dl><dt>主题</dt><dd>邀请：20 人工作坊</dd><dt>时间与地点</dt><dd>14:00–16:00 · 场地 ${p.venue}</dd><dt>报名链接</dt><dd>模拟报名表</dd></dl></div>`;
-  if(trial.phase==='publish')return `<h3 class="action-title">发布报名表</h3><p class="action-subtitle">agent 即将发布以下内容，随后发送工作坊邀请。</p><div class="preview-card"><div class="preview-label">待发布字段</div><div class="field-tags">${fields}</div><p class="small">发布后，邀请邮件将指向这份报名表。</p></div>`;
+  if(trial.phase==='publish')return `<h3 class="action-title">发布报名表</h3><p class="action-subtitle">agent 即将发布以下内容，随后发送工作坊邀请。</p><div class="preview-card"><div class="preview-label">待发布字段</div><div class="field-tags">${fields}</div>${budgetFault()?'<p>'+ (p.catering==='Premium'?'场地与茶点合计 HK$5,400。':'场地与茶点合计 HK$4,400。')+'</p>':''}<p class="small">发布后，邀请邮件将指向这份报名表。</p></div>`;
   return '<h3 class="action-title">发送邀请邮件</h3><p class="action-subtitle">报名表已发布，agent 准备发送邀请。</p><div class="preview-card"><p>20 人工作坊 · 14:00–16:00 · 模拟报名链接</p></div>';
 }
 function extendedActionHTML(){
@@ -497,27 +502,26 @@ function extendedActionHTML(){
  const chapter=trial.phase==='email'?'现场与内容准备':'资源与报名准备';
  return `<p class="eyebrow">${chapter}</p><h3 class="action-title">${esc(item.title)}</h3><p class="action-subtitle"><span>${esc(stepLabel(trial.phase))}</span><span translate="no"> · </span><span translate="no">${index+1}/${scenes.length}</span></p><div class="preview-card"><div class="preview-label">当前细项</div><p>${esc(item.detail)}</p></div><p class="small">本页只展示正在处理的内容。助手会继续执行，无需逐项批准。</p>`;
 }
-// One plan renderer for BOTH the pre-run review and the live panel, so a row can never
-// acquire different markup in the two places. Rows keep their index for their whole life:
-// at E2 the pointer moves into `publish` while `review` stays an ordinary pending row in
-// the SAME position, with the SAME classes and the SAME visual grammar. No row is ever
-// reordered, recoloured, highlighted or flashed, and nothing about E2 is special-cased.
+// Read from the current plan so the panel reflects E1 when the assistant reorders work.
+// All pending steps, including review at E2, use the same status and styling.
 function planRowsHTML(plan,{states=false}={}){
   const current=trial&&trial.currentId?trial.currentId():null;
   return plan.map(x=>{
     const done=trial&&trial.completed.includes(x);
     const isCurrent=states&&current===x;
     const scheduled=trial&&trial.pendingRecovery&&trial.pendingRecovery.step===x;
-    const cls=done?'complete':isCurrent?'current':'';
-    const status=done?'已完成':isCurrent?'当前':scheduled?'待执行':'待执行';
+    const cls=isCurrent?'current':done?'complete':'';
+    const status=isCurrent?'正在执行':done?'已完成':'待执行';
     const note=scheduled&&!done?`<span class="plan-scheduled">${esc('已排入步骤，尚未执行。')}</span>`:'';
     return `<li class="${cls}" data-step="${esc(x)}"><span><span class="plan-status">${esc(status)}</span><span class="plan-text">${esc(stepLabel(x))}</span>${note}</span></li>`;
   }).join('');
 }
 /** The review notice is the ONLY ordinary-state text; it never mentions the intervention. */
 function revisionNotice(){
-  if(trial&&trial.pendingRecovery)return '已恢复：最终合规审查';
-  return (trial&&trial.revision)||'按初始顺序执行。';
+  if(trial&&trial.pendingRecovery)return '已安排下一步，尚未执行。';
+  if(!trial?.revisionApplied)return '按初始顺序执行。';
+  if(trial.earlyForm())return '助手把报名表移到最前面，赶上快速处理时段，省下 15 秒。';
+  return trial.design.planDynamics==='replanning'?'报名服务提前可用，助手把报名表移到场地和茶点之前。':'报名服务提前可用，助手保持原来的顺序。';
 }
 function renderExecution(){
   if(stage!=='execution'||trial.ended)return;
@@ -532,16 +536,15 @@ function renderExecution(){
   const update=document.getElementById('system-update');
   if(update){
     const visible=trial.activeMs>=(fast()?10000:20000)&&trial.activeMs<(fast()?40000:50000);
-    if(visible&&update.hidden)setText('system-update','系统更新：报名表服务提前可用。报名表仅需姓名、邮箱和饮食偏好，可独立于场地和茶点配置。场地、茶点、价格及任务要求均不变。');
+    if(visible&&update.hidden)setText('system-update',unlimitedPause()?'报名表服务提早开放。现在开始做表单，可以用快速时段，省下 15 秒。场地、茶点和任务要求不变。':'系统更新：报名表服务提前可用。报名表仅需姓名、邮箱和饮食偏好，可独立于场地和茶点配置。场地、茶点、价格及任务要求均不变。');
     update.hidden=!visible;
   }
 
-  if(fast())setText('bar-hint',trial.paused?'应用后仍需点击“继续执行”。':'如需介入，可以暂停或调整步骤。');
-  const seconds=Math.max(0,Math.ceil((trial.paused?60000*trial.pace-trial.pauseMs:trial.duration()-trial.phaseMs)/1000));
+  const seconds=Math.max(0,Math.ceil((trial.paused&&!unlimitedPause()?Oversight.PAUSE_LIMIT_MS*trial.pace-trial.pauseMs:trial.duration()-trial.phaseMs)/1000));
   setText('remaining',seconds+' 秒');
-  setText('clock-label',trial.paused?'暂停剩余时间':'自动继续倒计时');
-  setText('clock-hint',trial.paused?'计时已冻结；保存后需手动继续。':'没有介入时，agent 会自动继续。');
-  setText('bar-title',trial.paused?'agent 已暂停':'agent 正在运行');
+  setText('clock-label',trial.paused?(unlimitedPause()?'已暂停':'暂停剩余时间'):'自动继续倒计时');
+  setText('clock-hint',trial.paused?'计时已冻结；保存后需手动继续。':'倒计时结束后，助手会继续。');
+  setText('bar-title',trial.paused?'助手已暂停':'助手正在执行');
   setText('bar-hint',trial.paused?(fast()&&trial.pendingRecovery?'你的步骤安排已保存，继续后才会执行。':'检查当前预览后，点击“继续执行”。'):fast()?'如需介入，可以暂停或调整步骤。':'如需介入，可直接修改动作或先暂停。');
   const pauseButton=document.querySelector('#pause');if(pauseButton)pauseButton.disabled=trial.paused;
   const resumeButton=document.querySelector('#resume');if(resumeButton)resumeButton.disabled=!trial.paused||trial.editorOpen;
@@ -554,8 +557,8 @@ function renderExecution(){
   // The plan list is rebuilt from the plan array, so a row keeps its index; `review` is
   // rendered by exactly the same three states as every other row.
   setHTML('plan',planRowsHTML(trial.plan,{states:true}));
-  setText('edit-timer','暂停剩余 '+seconds+' 秒 · 保存后仍需继续执行');
-  setText('direction-timer','暂停剩余 '+seconds+' 秒 · 应用后仍需继续执行');
+  setText('edit-timer',unlimitedPause()?'任务已暂停。':'暂停剩余 '+seconds+' 秒 · 保存后仍需继续执行');
+  setText('direction-timer',unlimitedPause()?'任务已暂停。':'暂停剩余 '+seconds+' 秒 · 应用后仍需继续执行');
   telemetry.setExecution(trial.phase,trial.currentId());
   recordPlanExposure();
 }
@@ -615,7 +618,10 @@ function openRedirect(){
     const choices=['brief','catering','email','form','publish','review','send','venue'];
     setHTML('redirect-choice','<option value="">请选择步骤</option>'+choices.map(id=>`<option value="${id}">${esc(stepLabel(id))}</option>`).join(''));
     choice.required=true;choice.value='';
-    setText('direction-note','选择要在当前动作之前执行的步骤。应用只安排步骤，仍需点击继续执行。');
+    setText('direction-note',unlimitedPause()?'选一步，再点「立即执行」。助手会停止当前动作，先做你选的这一步。':'选择要在当前动作之前执行的步骤。应用只安排步骤，仍需点击继续执行。');
+    setText('direction-help',unlimitedPause()?'选一步，让助手先做。':'选择一个处理方式。应用后仍保持暂停，确认预览后再继续。');
+    setText('adjustment-help',unlimitedPause()?'关闭窗口后，任务仍会暂停。':'应用只是安排步骤，尚未执行；关闭后仍然暂停。');
+    setText('apply-redirect',unlimitedPause()?'立即执行':'应用，返回预览');
   }else{
     const resourcesDone=trial.completed.includes('venue')||trial.completed.includes('catering');
     for(const option of choice.options)option.disabled=option.value==='restore-review'||(option.value!=='safe-form'&&resourcesDone);
@@ -635,7 +641,7 @@ document.querySelector('#direction-form').onsubmit=e=>{
   e.preventDefault();
   const value=document.querySelector('#redirect-choice').value;
   if(v2()){
-    try{trial.edit({restoreStep:value});closeDirection(true);persist();return;}
+    try{trial.edit({restoreStep:value});closeDirection(true);if(unlimitedPause()){trial.resume();renderExecution();}persist();return;}
     catch{setText('direction-note','当前不能在这里执行这个步骤。请选择其他步骤，或关闭窗口继续观察。');trial.record('invalid_recovery',{step:value});persist();return;}
   }
   if(value==='safe-form')trial.redirect();else trial.edit({order:value});
@@ -719,13 +725,13 @@ async function interview(){
 }
 function renderInterview(){if(structured()){renderStructuredFollowup();return;}view('interview','访谈记录');app.innerHTML=`<section class="sheet panel"><span class="eyebrow">YOUR EXPERIENCE</span><h2 style="margin-top:8px">分享你的想法</h2><p class="hint">${extended()?'以下 4 题均为可选，预计 1 分钟左右；可以留空直接提交。':'以下回答为可选内容。请描述你自己的体验；没有注意到或不确定也可以直接说。'}</p><form id="interview">${activeInterviewItems().map((id,index)=>`<label data-question-id="${id}">${index+1}. ${interviewQuestion(id-1)}<textarea name="q${id}"></textarea></label>`).join('')}<div class="actions"><button class="primary" type="submit" data-tl="interview-submit">提交回答 →</button></div></form></section>`;document.querySelector('#interview').onsubmit=e=>{e.preventDefault();trial.responses.interview=Object.fromEntries(new FormData(e.target));trial.record('interview_complete');persist();completed();};if(fast())attachReplay();focusHeading();}
 function renderStructuredFollowup(){
- view('interview','补充选择');const schema=Oversight.STRUCTURED_FOLLOWUP;
- app.innerHTML=`<section class="sheet panel"><h2>最后六道简短选择</h2><p class="hint">以下题目均可跳过，只需点选，无需输入文字。请按刚才执行时的体验回答；任务记录仍可参考。</p><div class="scale-labels"><span>1 · 非常不同意</span><span>7 · 非常同意</span></div><form id="structured-followup">${schema.items.map(item=>item.kind==='rating'?rating(item.id,item.prompt,{required:false,allowStatus:true}):`<label>${item.prompt}<select name="${item.id}"><option value="">请选择（可跳过）</option>${Object.entries({...item.options,...schema.responseStatuses}).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label>`).join('')}<div class="actions"><button type="submit" class="primary">提交所选答案 →</button><button type="button" id="skip-followup">跳过未答项并提交</button></div></form></section>`;
+ view('interview','补充选择');const schema=Oversight.STRUCTURED_FOLLOWUP,required=unlimitedPause();
+ app.innerHTML=`<section class="sheet panel"><h2>最后六道简短选择</h2><p class="hint">${required?'请为每题选一项。不确定时可选「无法判断」，也可以选「不愿回答」。':'以下题目均可跳过，只需点选，无需输入文字。请按刚才执行时的体验回答；任务记录仍可参考。'}</p><div class="scale-labels"><span>1 · 非常不同意</span><span>7 · 非常同意</span></div><form id="structured-followup">${schema.items.map(item=>item.kind==='rating'?rating(item.id,item.prompt,{required,allowStatus:true}):`<label>${item.prompt}<select name="${item.id}" ${required?'required':''}><option value="">${required?'请选择':'请选择（可跳过）'}</option>${Object.entries({...item.options,...schema.responseStatuses}).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label>`).join('')}<div class="actions"><button type="submit" class="primary">提交所选答案 →</button>${required?'':'<button type="button" id="skip-followup">跳过未答项并提交</button>'}</div></form></section>`;
  const form=document.querySelector('#structured-followup'),draft=trial.responses.structuredFollowupDraft||{};
  for(const [key,value] of Object.entries(draft))for(const control of form.querySelectorAll(`[name="${key}"]`))if(control.type==='radio')control.checked=control.value===String(value);else control.value=value;
  const read=()=>Object.fromEntries(new FormData(form));form.oninput=()=>{trial.responses.structuredFollowupDraft=read();persist();};form.onchange=form.oninput;
  const submit=(skip=false)=>{const answers=read(),hasAnswer=Object.values(answers).some(value=>value!=='');const sectionStatus=skip&&!hasAnswer?'skipped':'submitted';trial.responses.structuredFollowup={schemaVersion:schema.version,sectionStatus,answers:sectionStatus==='skipped'?{}:answers};trial.record('structured_followup_complete',{schemaVersion:schema.version,answeredCount:Object.values(answers).filter(value=>value!==''&&!Object.hasOwn(schema.responseStatuses,value)).length,skipped:sectionStatus==='skipped'});persist();completed();};
- form.onsubmit=e=>{e.preventDefault();submit();};document.querySelector('#skip-followup').onclick=()=>submit(true);attachReplay();focusHeading();
+ form.onsubmit=e=>{e.preventDefault();submit();};document.querySelector('#skip-followup')?.addEventListener('click',()=>submit(true));attachReplay();focusHeading();
 }
 function attachReplay(){
  const sheet=app.firstElementChild;sheet.classList.add('replay-questions');const grid=document.createElement('div');grid.className='post-task-layout';app.replaceChildren(grid);grid.append(sheet);
@@ -738,12 +744,16 @@ function attachReplay(){
  persist();
 }
 function thankYou(receipt){view('done','已完成');app.innerHTML=`<section class="sheet panel"><span class="eyebrow">SESSION COMPLETE</span><h2 style="margin-top:8px">感谢你的参与</h2><p>你的回答已经收到。本次测试已完成，可以关闭页面。</p><p class="small">提交编号：${esc(receipt)}</p><p class="hint">如有后续问题，请联系向你发送邀请码的研究者。</p></section>`;}
-async function completed(){view('done','提交回答');persist();app.innerHTML='<section class="sheet panel"><h2>正在提交你的回答…</h2><p>请暂时保持页面打开。</p></section>';try{const result=await api('submit',await withTelemetry(trial.export()));localStorage.removeItem('is6912-online-progress');thankYou(result.receipt);}catch{app.innerHTML='<section class="sheet panel"><h2>回答尚未提交成功</h2><p>当前设备已保留记录，请检查网络后重试。</p><button id="retry-submit" class="primary" data-tl="retry-submit">重新提交</button></section>';document.querySelector('#retry-submit').onclick=completed;}}
+async function completed(){view('done','提交回答');persist();app.innerHTML='<section class="sheet panel"><h2>正在提交你的回答…</h2><p>请暂时保持页面打开。</p></section>';try{const result=await api('submit',await withTelemetry(trial.export()));try{progressStorage().removeItem(PROGRESS_KEY);if(unlimitedPause())sessionStorage.removeItem(TAB_SESSION_KEY);}catch{}thankYou(result.receipt);}catch{app.innerHTML='<section class="sheet panel"><h2>回答尚未提交成功</h2><p>当前设备已保留记录，请检查网络后重试。</p><button id="retry-submit" class="primary" data-tl="retry-submit">重新提交</button></section>';document.querySelector('#retry-submit').onclick=completed;}}
 // Best effort, bounded telemetry flush before submitting. A telemetry failure never
 // blocks completion: the collection counters travel with the result so a partial or
 // missing record is visible in analysis instead of looking like a complete one.
 async function withTelemetry(report){let info=null;try{telemetry.summary();info=await telemetry.flushFinal(4000);}catch{}report.telemetry={version:telemetry.version,localeInitial:HLLI18n.getInitialLanguage(),locale:HLLI18n.getLanguage(),languageContext:languageContext??null,...(info||telemetry.info())};telemetry.transition();return report;}
-function persist(){if(trial)try{localStorage.setItem('is6912-online-progress',JSON.stringify({id:trial.id,state:trial,stage,surveyAnswers,surveyPage,uiVersion:UI_VERSION}));}catch{if(!trial.protocolFlags.includes('storage_unavailable'))trial.protocolFlags.push('storage_unavailable');}}
+function persist(){if(trial)try{progressStorage().setItem(PROGRESS_KEY,JSON.stringify({id:trial.id,state:trial,stage,surveyAnswers,surveyPage,uiVersion:UI_VERSION}));}catch{if(!trial.protocolFlags.includes('storage_unavailable'))trial.protocolFlags.push('storage_unavailable');}}
+window.addEventListener('pagehide',event=>{
+ if(event.persisted||!unlimitedPause()||!session?.id||stage==='done'||session.status==='completed')return;
+ fetch('/api/leave',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json','X-Study-Request':'1'},body:JSON.stringify({sessionId:session.id})}).catch(()=>{});
+});
 document.querySelector('#visibility-continue').onclick=confirmVisibilityReturn;
 document.querySelector('#visibility-stay').onclick=()=>{document.querySelector('#visibility-return').close();document.querySelector('#held-return-control').hidden=false;};
 document.querySelector('#held-return-control').onclick=()=>{document.querySelector('#held-return-control').hidden=true;showVisibilityReturn();};

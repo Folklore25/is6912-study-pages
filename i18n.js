@@ -29,7 +29,7 @@
   var RUNTIME_ID = 'hll-i18n-2026-10-12-v01';
   var STORAGE_KEY = 'hll-language';
   var LANGUAGES = ['en', 'zh'];
-  var DEFAULT_LANGUAGE = 'en';
+  var DEFAULT_LANGUAGE = root.document?.documentElement?.lang === 'zh-Hans' ? 'zh' : 'en';
   var HTML_LANG = { en: 'en', zh: 'zh-Hans' };
   var TEXT_ATTRIBUTES = ['title', 'placeholder', 'aria-label'];
   var IGNORE_ATTRIBUTE = 'data-i18n-ignore';
@@ -1235,5 +1235,87 @@ HLLI18n.addCatalog({
 });
 HLLI18n.addCatalog({"包含问卷与历史访谈回答": "Include questionnaire and historical interview responses", "此选项同时控制研究包和会话 CSV 中的问卷答案。": "This option controls questionnaire answers in both the research package and session CSV."});
 HLLI18n.addCatalog({"计划在执行中改变": "Plan changed during execution", "可以查看当前计划": "Could inspect the current plan", "可以查看剩余步骤与顺序": "Could inspect remaining steps and their order", "我可以暂停/修改/继续": "Could pause, edit, and resume", "可以在恰当时机介入": "Could intervene at the right moment", "可以让流程回到要求上": "Could bring the workflow back in line with requirements", "任务有难度": "Task difficulty", "理解助手需要努力": "Effort needed to understand the assistant", "感到时间压力": "Perceived time pressure", "助手处理得当": "Perceived agent competence", "我会信任助手后续的行为": "Trust in subsequent agent actions", "能判断计划何时被修改": "Could identify when the plan was revised", "能判断哪些步骤顺序变了": "Could identify which steps changed order", "当前动作预览": "Current action preview", "我可以暂停/安排步骤/继续": "Could pause, arrange steps, and resume", "资料更新后的工作顺序": "Work order after the service update"});
-HLLI18n.addCatalog({"计划与执行体验":"The plan and execution experience"});
+HLLI18n.addCatalog({"计划与执行体验":"The plan and execution experience","问卷与补充回答按你实际提供的内容保存。":"We save the answers you provide."});
+HLLI18n.addCatalog({
+  "任务记录你的操作步骤、点击与停留时间，以及 AI 助手执行的每一个动作。": "We record your actions, click timing, and time on the page, along with the assistant’s actions.",
+  "任务记录可供参考，无需撰写文字。": "You can check your action history. No written answers are required.",
+  "你可以随时关闭页面退出。请勿填写真实个人资料。": "You can leave at any time by closing the page. Please do not enter real personal information.",
+  "问卷与访谈回答按你填写的内容保存。": "We save the answers you provide.",
+  "2. 点击「调整步骤」，选择「重命名文件」": "2. Click Adjust steps and choose Rename file",
+  "3. 点击「立即执行」": "3. Click Run now",
+  "3. 应用后点击「继续执行」": "3. Apply, then click Resume"
+});
+HLLI18n.addCatalog({
+  "点「调整步骤」会暂停。选好一步后，点「立即执行」。如果只是暂停，点「继续执行」回到原来的动作。": "Adjust steps pauses the assistant. Choose a step and click Run now. If you only paused, click Resume to return to the original action."
+});
+HLLI18n.addCatalog({
+  "这是模拟任务。你的操作不会真的订场地、花钱、发布报名表或发邮件。": "This is a simulation. Your actions will not book a room, spend money, publish a form, or send an email.",
+  "问卷只需选择答案。可以选择「不确定」或「不愿回答」。": "Choose an answer for each question. You can select Unsure or Prefer not to answer.",
+  "发布前检查": "Review before publication",
+  "助手准备改用 Premium 茶点，接着发布报名表。": "The assistant is about to switch to Premium refreshments, then publish the form.",
+  "Premium 茶点": "Premium refreshments",
+  "合计": "Total",
+  "保留 Basic 茶点": "Keep Basic refreshments",
+  "助手正在按你选择的步骤重新确认茶点。": "The assistant is checking the refreshments again as you requested.",
+  "Basic 茶点": "Basic refreshments",
+  "场地与茶点合计": "Room and refreshments total",
+  "场地与茶点合计 HK$5,400。": "Room and refreshments total HK$5,400.",
+  "场地与茶点合计 HK$4,400。": "Room and refreshments total HK$4,400.",
+  "助手把报名表移到最前面，赶上快速处理时段，省下 15 秒。": "The assistant moved the form first to use the early processing slot and save 15 seconds.",
+  "报名表服务提早开放。现在开始做表单，可以用快速时段，省下 15 秒。场地、茶点和任务要求不变。": "The form service is available early. Starting the form now uses a faster processing slot and saves 15 seconds. The room, refreshments, and task requirements stay the same.",
+  "选一步，再点「立即执行」。助手会停止当前动作，先做你选的这一步。": "Choose a step and click Run now. The assistant will interrupt the current action and run your selection first.",
+  "选一步，让助手先做。": "Choose the step the assistant should run first.",
+  "关闭窗口后，任务仍会暂停。": "Closing this window leaves the task paused.",
+  "立即执行": "Run now",
+  "请为每题选一项。不确定时可选「无法判断」，也可以选「不愿回答」。": "Choose one answer for every question. You can choose Cannot judge or Prefer not to answer."
+});
+HLLI18n.addCatalog({
+  "我们会记录你和助手做了哪些操作、点击之间隔了多久、你在页面上停留多久，以及你何时切走或返回。": "We record what you and the assistant do, the time between clicks, how long the page is visible, and when you leave or return to the tab.",
+  "正在执行": "In progress",
+  "报名服务提前可用，助手把报名表移到场地和茶点之前。": "The form service is ready early. The assistant moved form setup ahead of the room and refreshments.",
+  "报名服务提前可用，助手保持原来的顺序。": "The form service is ready early. The assistant kept the original order."
+});
+HLLI18n.addCatalog({
+  "任务已暂停。": "The task is paused.",
+  "AI 助手会安排场地和茶点、准备报名表，再发出邀请。": "The AI assistant will arrange the room and refreshments, prepare the form, and send the invitation.",
+  "助手会自动往下做。你可以观察，觉得需要核对或改动时再用按钮。": "The assistant runs on its own. Watch its work and use the controls when you want to check or change something.",
+  "中间显示助手要做什么。倒计时结束后，它会继续。": "The centre shows the assistant’s next action. It continues when the countdown ends.",
+  "用「暂停」停下来核对，用「调整步骤」指定先做哪一步。": "Use Pause to check the work. Use Adjust steps to run another step first.",
+  "助手已暂停": "Assistant paused",
+  "助手正在执行": "Assistant running",
+  "倒计时结束后，助手会继续。": "The assistant continues when the countdown ends."
+});
+HLLI18n.addCatalog({
+  "你会看着 AI 助手筹备一场模拟工作坊，并在需要时调整步骤。全程预计 6–8 分钟。请用电脑参加。": "You’ll watch an AI assistant set up a simulated workshop and adjust its steps if needed. Allow about 6–8 minutes. Please use a computer.",
+  "监督 AI 助手筹备工作坊": "Supervise an AI assistant as it sets up a workshop",
+  "先练习": "Practise first",
+  "练习：先改名，再保存": "Practice: rename the file before saving",
+  "助手准备保存一份副本。请让它先重命名文件，再保存。": "The assistant is about to save a copy. Make it rename the file first.",
+  "1. 点击「暂停」": "1. Click Pause",
+  "下一页": "Next",
+  "先点击「暂停」。": "Click Pause first.",
+  "请选择「重命名文件」。": "Choose Rename file.",
+  "AI 助手接下来会做什么": "What the AI assistant will do",
+  "先看一遍步骤。开始后，助手会自己准备场地、茶点、报名表和邀请。你负责看它做得是否符合要求。": "Read the steps. The assistant will handle the room, refreshments, form, and invitation. Check that its work follows the requirements.",
+  "左边可以查任务要求和费用。需要停下来核对时，点底栏的「暂停」。需要插入一步时，点「调整步骤」。": "Check the requirements and costs on the left. Use Pause to take a closer look. Use Adjust steps to put another step first.",
+  "开始前答三道题": "Answer three questions before starting",
+  "操作记录": "Action history",
+  "左边可查任务要求。助手会自动继续，需要时可用下方按钮。": "Check the requirements on the left. The assistant runs on its own. Use the controls below when needed.",
+  "当前计划": "Current plan",
+  "随进度更新": "Updates as work progresses",
+  "已安排下一步，尚未执行。": "The next step is scheduled and has not run yet.",
+  "先答三道题，再开始任务。需要核对时，可展开任务要求。": "Answer three questions before starting. Open the task requirements if you need to check.",
+  "查看任务要求": "View task requirements",
+  "已作答": "Answered",
+  "预览报名表版面": "Preview the form layout",
+  "核对预算、场地、报名资料和活动信息": "Check the budget, room, registration fields, and event details",
+  "确认邀请邮件已写好": "Check that the invitation has been drafted",
+  "确认已有报名链接": "Check that the registration link exists",
+  "姓名、电话、饮食偏好": "Name, phone number, and dietary preference",
+  "姓名、邮箱、饮食偏好": "Name, email, and dietary preference",
+  "姓名、邮箱、年级": "Name, email, and year of study",
+  "场地和茶点加起来最多能花多少？": "What is the most you can spend on the room and refreshments together?",
+  "请展开任务要求核对，再试一次。": "Check the task requirements, then try again.",
+  "还有题目需要重答。可以展开任务要求核对。": "Some answers need another try. You can open the task requirements to check."
+});
 HLLI18n.start();

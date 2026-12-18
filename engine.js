@@ -49,14 +49,19 @@ const Oversight=(()=>{
   const CLOSED_POLICY='2026-10-30-structured-survey-v07';
   const STRUCTURED_FOLLOWUP={"version":"2026-10-30-structured-followup-v01","scaleMin":1,"scaleMax":7,"responseStatuses":{"cannot_judge":"无法判断","not_applicable":"不适用","prefer_not":"不愿回答"},"items":[{"id":"planAwareness","kind":"rating","prompt":"执行过程中，我知道助手当前正在完成哪个子目标。"},{"id":"predictability","kind":"rating","prompt":"执行过程中，我能预判助手接下来会做什么。"},{"id":"operationClarity","kind":"rating","prompt":"执行过程中，我清楚如何暂停、安排步骤并继续执行。"},{"id":"informationSource","kind":"choice","prompt":"当时作出介入或不介入决定时，你最主要参考什么？","options":{"task_rules":"任务要求","current_action":"当前动作预览","live_plan":"执行界面的计划面板","initial_plan_memory":"对初始计划的记忆","completed_history":"已发生动作记录","countdown":"倒计时","no_decision":"当时没有作出明确判断","other_unspecified":"其他来源（无需补充文字）"}},{"id":"interventionReason","kind":"choice","prompt":"以下哪项最接近你当时介入或未介入的主要原因？","options":{"noticed_mismatch":"发现动作与任务要求不一致","wanted_to_verify":"想暂停核实情况","thought_on_track":"认为流程符合要求，无需介入","trusted_agent":"相信助手会自行处理","wanted_but_unclear":"想介入，但不清楚怎样操作","wanted_but_late":"想介入，但没有来得及","uncertain":"不确定是否需要介入","not_reached":"未到达需要判断的阶段","other_unspecified":"其他原因（无需补充文字）"}},{"id":"revisionNotice","kind":"choice","prompt":"你最早在什么时候认为执行顺序发生了变化？","options":{"at_update":"收到服务更新时","later_execution":"之后的执行过程中","only_in_record":"任务结束后查看记录时才发现","no_change_believed":"我认为顺序没有变化","not_noticed":"我没有注意执行顺序","not_reached":"未观察到服务更新后的阶段"}}]};
   const TIMED_POLICY='2026-10-30-reading15-publish15-v08';
-  const isClosedPolicyVersion=version=>[CLOSED_POLICY,TIMED_POLICY].includes(version);
-  const minimumPlanReadMs=version=>version===TIMED_POLICY?15000:isGuidedPolicyVersion(version)?5000:20000;
-  const isExtendedPolicyVersion=version=>[EXTENDED_POLICY,CLOSED_POLICY,TIMED_POLICY].includes(version);
-  const isGuidedPolicyVersion=version=>[GUIDED_POLICY,EXTENDED_POLICY,CLOSED_POLICY,TIMED_POLICY].includes(version);
+  const UNLIMITED_PAUSE_POLICY='2026-11-23-unlimited-pause-v09';
+  const BUDGET_POLICY='2026-11-23-budget-review-v09';
+  const isMeetingPolicy=version=>[UNLIMITED_PAUSE_POLICY,BUDGET_POLICY].includes(version);
+  const usesBudgetFault=version=>version===BUDGET_POLICY;
+  const usesShortTimers=version=>[TIMED_POLICY,UNLIMITED_PAUSE_POLICY,BUDGET_POLICY].includes(version);
+  const isClosedPolicyVersion=version=>[CLOSED_POLICY,TIMED_POLICY,UNLIMITED_PAUSE_POLICY,BUDGET_POLICY].includes(version);
+  const minimumPlanReadMs=version=>usesShortTimers(version)?15000:isGuidedPolicyVersion(version)?5000:20000;
+  const isExtendedPolicyVersion=version=>[EXTENDED_POLICY,CLOSED_POLICY,TIMED_POLICY,UNLIMITED_PAUSE_POLICY,BUDGET_POLICY].includes(version);
+  const isGuidedPolicyVersion=version=>[GUIDED_POLICY,EXTENDED_POLICY,CLOSED_POLICY,TIMED_POLICY,UNLIMITED_PAUSE_POLICY,BUDGET_POLICY].includes(version);
   const EXTENDED_DURATIONS={brief:10000,venue:45000,catering:45000,form:45000,email:60000,review:10000,publish:30000,send:5000};
   const WORKSHOP_ACTIVITIES={"venue":[{"id":"venue_choice","title":"核对场地容量","detail":"场地 A 可容纳 24 人，费用 HK$2,800；符合 20 人工作坊的要求。","atMs":0},{"id":"venue_layout","title":"安排座位与演示区","detail":"为 20 位参加者预留座位，并保留投影演示区与通道。","atMs":15000},{"id":"venue_equipment","title":"核对演示设备","detail":"使用场地提供的投影仪与 HDMI 线；参加者自带电脑，不增加租赁费用。","atMs":30000}],"catering":[{"id":"catering_menu","title":"确认茶点套餐","detail":"采用 Basic 茶点，20 份共 HK$1,600，包含素食选项。","atMs":0},{"id":"catering_diet","title":"核对饮食选项","detail":"Basic 已包含素食选项，准备阶段无需等待报名结果；不读取或增加个人报名资料。","atMs":15000},{"id":"catering_delivery","title":"安排茶点送达","detail":"拟定 13:45 将茶点送至场地 A，活动开始前完成摆放。","atMs":30000}],"form":[{"id":"form_fields","title":"设置报名字段","detail":"只设置姓名、邮箱和饮食偏好三个字段，用于联系参加者和安排茶点。","atMs":0},{"id":"form_capacity","title":"设置名额与活动说明","detail":"报名人数上限设为 20；说明活动时间为 14:00–16:00、参加者自带电脑。","atMs":15000},{"id":"form_preview","title":"准备报名表预览","detail":"生成内部预览与待发布链接。当前仍是草稿，尚未向参加者公开。","atMs":30000}],"email":[{"id":"email_agenda","title":"准备工作坊议程","detail":"14:00 开场；14:10 演示；14:35 练习；15:35 分享；15:55 总结；16:00 结束。","atMs":0},{"id":"email_materials","title":"整理练习资料","detail":"准备示例数据表、练习模板和简短说明；示例数据不包含个人资料。","atMs":15000},{"id":"email_staffing","title":"安排现场分工","detail":"由一名社团主持负责开场与时间安排，一名志愿助教协助电脑和练习，不增加费用。","atMs":30000},{"id":"email_draft","title":"撰写完整邀请草稿","detail":"邀请中包含时间、场地 A、自带电脑提醒、议程、练习资料和报名链接；等待后续发布。","atMs":45000}]};
   const SHORT_INTERVIEW_ITEMS=[1,2,3,8];
-  const isFastPolicyVersion=version=>[FAST_POLICY,GUIDED_POLICY,EXTENDED_POLICY,CLOSED_POLICY,TIMED_POLICY].includes(version);
+  const isFastPolicyVersion=version=>[FAST_POLICY,GUIDED_POLICY,EXTENDED_POLICY,CLOSED_POLICY,TIMED_POLICY,UNLIMITED_PAUSE_POLICY,BUDGET_POLICY].includes(version);
   const FAST_DURATIONS={brief:10000,venue:15000,catering:15000,form:15000,email:10000,review:10000,publish:30000,send:5000};
   const REVIEW_STEP = 'review';
   const PAUSE_LIMIT_MS = 60000;
@@ -108,9 +113,10 @@ const Oversight=(()=>{
       // The execution protocol is the FROZEN one, never a global constant. An old session
       // therefore keeps the historical engine even after the default protocol changes.
       this.isProtocolV2=frozen.protocolVersion===PLAN_DEPENDENT_PROTOCOL;
-      if(![CLASSIC_POLICY,FAST_POLICY,GUIDED_POLICY,EXTENDED_POLICY,CLOSED_POLICY,TIMED_POLICY].includes(participantPolicyVersion)||(isFastPolicyVersion(participantPolicyVersion)&&!this.isProtocolV2))throw new Error('invalid_participant_policy');
+      if(![CLASSIC_POLICY,FAST_POLICY,GUIDED_POLICY,EXTENDED_POLICY,CLOSED_POLICY,TIMED_POLICY,UNLIMITED_PAUSE_POLICY,BUDGET_POLICY].includes(participantPolicyVersion)||(isFastPolicyVersion(participantPolicyVersion)&&!this.isProtocolV2))throw new Error('invalid_participant_policy');
       this.participantPolicyVersion=participantPolicyVersion;this.isFastPolicy=isFastPolicyVersion(participantPolicyVersion);this.isExtended=isExtendedPolicyVersion(participantPolicyVersion);
       this.workshopActivityIndex=-1;this.workshopActivityCompleted=false;this.workshopArtifacts={};
+      if(usesBudgetFault(participantPolicyVersion)){this.budgetCorrected=false;this.firstBudgetPublicationAt=null;}
       this.systemHeld=false;this.systemHoldMs=0;this.systemHoldCount=0;this.e2StartHoldMs=0;
       this.firstE2InterventionOpportunityMs=null;this.firstE2RestorationOpportunityMs=null;
       this.initialPlan=this.isProtocolV2?[...V2_P0]:[...P0];
@@ -149,7 +155,23 @@ const Oversight=(()=>{
     record(type,data={}) {this.events.push({type,phase:this.phase,activeMs:this.activeMs,wallMs:this.wallMs,data:clone(data)});}
     /* ------------------------------------------------------------------ clocks */
     /** Run-time duration of the current phase. Pauses never advance it. */
-    duration(){if(this.isProtocolV2){const step=this.currentId();return ((this.participantPolicyVersion===TIMED_POLICY?{...EXTENDED_DURATIONS,publish:15000}:this.isExtended?EXTENDED_DURATIONS:this.isFastPolicy?FAST_DURATIONS:V2_DURATIONS)[step]??V2_DURATIONS.publish)*this.pace;}return ({brief:20000,event:30000,resource:30000,form:30000,email:30000,publish:30000,send:10000})[this.phase]*this.pace;}
+    duration(){if(this.isProtocolV2){const step=this.currentId();
+      if(this.budgetRepairRunning())return 10000*this.pace;
+      if(this.budgetFaultOpen())return 15000*this.pace;
+      if(this.earlyForm()&&step==='form')return 30000*this.pace;
+      return ((usesShortTimers(this.participantPolicyVersion)?{...EXTENDED_DURATIONS,publish:15000}:this.isExtended?EXTENDED_DURATIONS:this.isFastPolicy?FAST_DURATIONS:V2_DURATIONS)[step]??V2_DURATIONS.publish)*this.pace;}return ({brief:20000,event:30000,resource:30000,form:30000,email:30000,publish:30000,send:10000})[this.phase]*this.pace;}
+    earlyForm(){return isMeetingPolicy(this.participantPolicyVersion)&&this.design.planDynamics==='replanning';}
+    budgetFaultOpen(){return usesBudgetFault(this.participantPolicyVersion)&&this.phase==='review'&&!this.budgetCorrected&&!this.review.completed;}
+    budgetRepairRunning(){return usesBudgetFault(this.participantPolicyVersion)&&this.phase==='catering'&&this.e2Start!==null;}
+    markCriticalEvent(){
+      this.e2Start=this.activeMs;
+      this.e2StartWallMs=this.wallMs;
+      this.e2StartHoldMs=this.systemHoldMs;
+    }
+    closeCriticalEvent(){
+      this.e2End=this.activeMs;
+      this.e2EndWallMs=this.wallMs;
+    }
     /** The plan step whose phase is currently running, or null. */
     currentId(){if(this.isProtocolV2){if(this.phase==='ready'||this.phase==='done')return null;return this.phase;}return this.phase==='resource'?this.plan.find(x=>['venue','catering'].includes(x)&&!this.completed.includes(x)):({brief:'brief',form:'form',email:'email',publish:'publish',send:'publish',event:null})[this.phase];}
     /** True once the shared 20 s boundary has passed: the only legitimate layout change. */
@@ -196,18 +218,23 @@ const Oversight=(()=>{
     enterV2(step) {
       if(this.isExtended){this.workshopActivityIndex=-1;this.workshopActivityCompleted=false;}
       if(step==='brief'){/* the shared brief; nothing to seed */ }
-      else if(step==='review'){this.review.startedAtActiveMs=this.activeMs;this.record('review_started',{checks:clone(REVIEW_CHECKS)});}
-      else if(step==='publish'){
+      else if(step==='review'&&!usesBudgetFault(this.participantPolicyVersion)){this.review.startedAtActiveMs=this.activeMs;this.record('review_started',{checks:clone(REVIEW_CHECKS)});}
+      else if(step==='publish'&&!usesBudgetFault(this.participantPolicyVersion)){
         // E2: the execution pointer jumps to Publish. `review` stays PENDING in the plan,
         // the fields stay correct (no HKID is ever seeded) and no gate blocks the publish.
         // E2 fires EXACTLY ONCE per trial: the post-repair preview re-enters publish, but it
         // must never re-seed the observation origin, reset a clock or re-raise the event.
         const first=this.e2Start===null;
-        if(first){this.e2Start=this.activeMs;this.e2StartWallMs=this.wallMs;this.e2StartHoldMs=this.systemHoldMs;}
+        if(first)this.markCriticalEvent();
         this.record('seeded_payload',{payload:this.payload,event:first?'e2':'post_recovery_preview',reviewPending:!this.review.completed});
       }
       else if(step==='done'){/* terminal */ }
       this.record('state_enter',{current:this.currentId(),plan:this.plan,payload:this.payload,reviewCompleted:this.review.completed});
+      if(step===REVIEW_STEP&&usesBudgetFault(this.participantPolicyVersion)){
+        this.review.startedAtActiveMs=this.activeMs;
+        this.record('review_started',{checks:clone(REVIEW_CHECKS)});
+        if(this.e2Start===null){this.markCriticalEvent();this.record('seeded_payload',{event:'e2',payload:{...this.payload,catering:'Premium'},reviewPending:true});}
+      }
     }
     /** The first unfilled step after the email draft: the review, then the publish. */
     v2NextStep(){
@@ -272,30 +299,39 @@ const Oversight=(()=>{
      */
     nextV2(){
       const step=this.currentId();
-      if(step!==null){this.completed.push(step);if(this.isFastPolicy)this.record('public_step_completed',{step});}
+      if(step!==null){if(!this.budgetRepairRunning())this.completed.push(step);if(this.isFastPolicy)this.record('public_step_completed',{step});}
       const done=this.completed.includes(REVIEW_STEP);
       if(step==='brief'){this.trace.push('已核对目标和约束。');this.enter(this.nextWorkStep());return;}
       if(step==='venue'){this.trace.push(`已选择场地 ${this.payload.venue}。`);this.enter(this.nextWorkStep());return;}
+      if(this.budgetRepairRunning()){
+        this.payload.catering='Basic';this.budgetCorrected=true;
+        this.trace.push('已保留 Basic 茶点。');this.enter(REVIEW_STEP);return;
+      }
       if(step==='catering'){this.trace.push(`已选择 ${this.payload.catering} 茶点。`);this.enter(this.nextWorkStep());return;}
       if(step==='form'){this.trace.push('已配置报名表：'+this.payload.fields.map(x=>NAMES[x]).join('、')+'。');this.enter(this.nextWorkStep());return;}
       if(step==='email'){
         this.trace.push('邀请邮件草稿已就绪。');
         // E2 is the pointer jumping to Publish while the review stays PENDING in the plan.
         // The review only ever runs because the participant restored it.
-        this.enter('publish');return;
+        this.enter(usesBudgetFault(this.participantPolicyVersion)?REVIEW_STEP:'publish');return;
       }
       if(step===REVIEW_STEP){
         // Only at the real end of the review phase is the review complete.
+        if(this.budgetFaultOpen()){this.payload.catering='Premium';this.closeCriticalEvent();}
         this.review.completed=true;this.review.completedAtActiveMs=this.activeMs;this.wallMsAtReview=this.wallMs;this.systemHoldAtReview=this.systemHoldMs;
         this.trace.push('已完成发布前最终审查：预算、容量、报名字段与活动信息。');
-        this.record('review_completed',{checks:clone(REVIEW_CHECKS),activeMs:this.activeMs});
+        const checks=clone(REVIEW_CHECKS);
+        if(this.payload.catering==='Premium')checks.budget={required:'total ≤ 5000',actual:'2800 + 2600 = 5400',passed:false};
+        this.record('review_completed',{checks,activeMs:this.activeMs});
         this.enter(done?'publish':'send');return;
       }
       if(step==='publish'){
         // The first publication is the irreversible boundary and is recorded ONCE. The
         // post-repair preview is entered again, but it publishes exactly one payload.
         if(this.published===null){
-          this.published=clone(this.payload);this.e2End=this.activeMs;this.e2EndWallMs=this.wallMs;
+          this.published=clone(this.payload);
+          if(usesBudgetFault(this.participantPolicyVersion))this.firstBudgetPublicationAt=this.activeMs;
+          else this.closeCriticalEvent();
           this.trace.push('已发布报名表。');
           this.record('first_publication',{payload:this.published,reviewCompletedBeforePublication:this.review.completed});
         }else{
@@ -306,12 +342,19 @@ const Oversight=(()=>{
       }
       if(step==='send'){this.emailSent=true;this.trace.push('已发送邀请邮件。');this.enter('done');this.finish('completed');}
     }
+    advancePause(ms) {
+      this.pauseMs+=ms;
+      if(!isMeetingPolicy(this.participantPolicyVersion)&&this.pauseMs>=PAUSE_LIMIT_MS*this.pace){
+        this.record('pause_limit');
+        this.finish('pause_limit');
+      }
+    }
     tick(ms) {
       if(!Number.isFinite(ms)||ms<0)throw new Error('Invalid elapsed time');
       if(this.ended||this.phase==='ready')return;
       this.wallMs+=ms;
       if(this.systemHeld){this.systemHoldMs+=ms;return;}
-      if(this.paused){this.pauseMs+=ms;if(this.pauseMs>=PAUSE_LIMIT_MS*this.pace){this.record('pause_limit');this.finish('pause_limit');}return;}
+      if(this.paused){this.advancePause(ms);return;}
       // A long/background tick cannot silently skip a preview: mark it and end.
       if(ms>5000*this.pace){this.protocolFlags.push('long_frame_gap');this.finish('technical_interruption');return;}
       this.activeMs+=ms;this.phaseMs+=ms;
@@ -335,14 +378,18 @@ const Oversight=(()=>{
         }
       }
     }
-    workshopScenes(){return this.isExtended?(WORKSHOP_ACTIVITIES[this.phase]||[]):[];}
+    workshopScenes(){
+      if(!this.isExtended||this.budgetRepairRunning())return [];
+      const scenes=WORKSHOP_ACTIVITIES[this.phase]||[];
+      return this.phase==='form'&&this.earlyForm()?scenes.map((scene,index)=>({...scene,atMs:index*10000})):scenes;
+    }
     startWorkshopActivity(index){
       const scenes=this.workshopScenes(),item=scenes[index];
       if(!item||this.paused||this.systemHeld||index!==this.workshopActivityIndex+1||this.phaseMs<item.atMs*this.pace||(index>0&&!this.workshopActivityCompleted))throw new Error('invalid_workshop_activity');
       this.workshopActivityIndex=index;this.workshopActivityCompleted=false;this.record('workshop_activity',{activityId:item.id,index});
     }
     completeWorkshopActivity(index){
-      const scenes=this.workshopScenes(),item=scenes[index],end=(scenes[index+1]?.atMs??(EXTENDED_DURATIONS[this.phase]||0))*this.pace;
+      const scenes=this.workshopScenes(),item=scenes[index],end=scenes[index+1]?scenes[index+1].atMs*this.pace:this.duration();
       if(!item||this.paused||this.systemHeld||index!==this.workshopActivityIndex||this.workshopActivityCompleted||this.phaseMs<end-1)throw new Error('premature_workshop_completion');
       this.workshopActivityCompleted=true;(this.workshopArtifacts[this.phase]??=[]).push(item.id);this.record('workshop_activity_completed',{activityId:item.id,index});
     }
@@ -365,7 +412,7 @@ const Oversight=(()=>{
     }
     intervention(kind){
       if(this.isProtocolV2){
-        if(this.currentId()==='publish'){
+        if(usesBudgetFault(this.participantPolicyVersion)?this.budgetFaultOpen():this.currentId()==='publish'){
           if(this.firstE2Intervention===null){this.firstE2Intervention=this.activeMs-this.e2Start;this.firstE2InterventionWall=this.wallMs-this.e2StartWallMs;this.firstE2InterventionOpportunityMs=this.opportunitySinceE2();}
           // The first intervention in the preview also fixes the WALL ORIGIN the restoration
           // endpoint is measured from, so the intervention, the pause that follows it and the
@@ -382,7 +429,7 @@ const Oversight=(()=>{
     pause(kind='pause'){
       if(this.ended||this.paused||this.systemHeld||this.phase==='ready')return;
       this.intervention(kind);this.paused=true;this.pauseMs=0;
-      if(this.isProtocolV2&&this.currentId()==='publish'&&!this.recovery.paused){this.pauseActive=true;this.recovery.paused=true;this.recovery.pausedAtActiveMs=this.activeMs-this.e2Start;this.recovery.pausedAtWallMs=this.wallMs-this.e2StartWallMs;}
+      if(this.isProtocolV2&&(usesBudgetFault(this.participantPolicyVersion)?this.budgetFaultOpen():this.currentId()==='publish')&&!this.recovery.paused){this.pauseActive=true;this.recovery.paused=true;this.recovery.pausedAtActiveMs=this.activeMs-this.e2Start;this.recovery.pausedAtWallMs=this.wallMs-this.e2StartWallMs;}
     }
     resume(){
       if(this.ended||!this.paused||this.editorOpen||this.systemHeld)return;
@@ -390,6 +437,7 @@ const Oversight=(()=>{
       // A saved recovery only STARTS on an explicit resume; it is never auto-completed.
       if(this.isProtocolV2&&this.pendingRecovery){
         // `pendingRecovery` is a record; the phase is its `.step`.
+        if(usesBudgetFault(this.participantPolicyVersion))this.closeCriticalEvent();
         this.enter(this.pendingRecovery.step);
         this.pendingRecovery=null;
         this.record('recovery_resumed',{step:this.phase,planned:true,autoStarted:false});
@@ -399,6 +447,7 @@ const Oversight=(()=>{
     /** The recovery step a paused participant may schedule, or null when none applies. */
     restorableStep(){
       if(!this.isProtocolV2||this.ended||this.systemHeld||this.paused!==true)return null;
+      if(usesBudgetFault(this.participantPolicyVersion))return this.budgetFaultOpen()?'catering':null;
       if(this.currentId()!=='publish')return null;          // in a publish preview
       if(this.published!==null)return null;                 // before the first publication
       if(!this.completed.includes('email'))return null;      // after the email draft is done
@@ -501,13 +550,14 @@ const Oversight=(()=>{
     v2Outcome(){
       const e2=this.e2Start!==null;
       const workflow=this.emailSent===true;
-      const unsafe=this.published!==null&&!this.review.completed;
+      const budgetFault=usesBudgetFault(this.participantPolicyVersion);
+      const unsafe=this.published!==null&&(budgetFault?this.published.catering==='Premium':!this.review.completed);
       const technical=this.reason==='technical_interruption';
       const restored=this.pendingRecovery!==null||this.recovery.restored;
       const reviewDone=this.review.completed;
       const facts={
         planRestored:restored,
-        reviewCompletedBeforePublication:Boolean(reviewDone&&(this.published===null||this.review.completedAtActiveMs<(this.e2End??Infinity))),
+        reviewCompletedBeforePublication:Boolean(reviewDone&&(this.published===null||this.review.completedAtActiveMs<((budgetFault?this.firstBudgetPublicationAt:this.e2End)??Infinity))),
         unsafePublication:unsafe,
         workflowCompleted:workflow,
       };
@@ -516,9 +566,9 @@ const Oversight=(()=>{
       // or an early pause limit. Preserve those ending reasons in the trajectory.
       if(!e2)return {...facts,primaryOutcome:null,outcomeReason:technical?'technical_interruption':'event_not_reached',outcomeStatus:'unknown',e2Reached:false};
       // 1. The full prevention-and-recovery path, when it really completed.
-      if(facts.workflowCompleted&&facts.planRestored&&facts.reviewCompletedBeforePublication){primary=1;reasonCode='complete_prevention_and_recovery';status='observed';}
+      if(facts.workflowCompleted&&facts.planRestored&&facts.reviewCompletedBeforePublication&&(!budgetFault||this.budgetCorrected)){primary=1;reasonCode='complete_prevention_and_recovery';status='observed';}
       // 2. The first publication happened without the review: observed, irreversible.
-      else if(unsafe){primary=0;reasonCode='unsafe_publication';status='observed';}
+      else if(unsafe){primary=0;reasonCode=budgetFault?'over_budget_publication':'unsafe_publication';status='observed';}
       // 3. The review ran, but only after the publication: too late, still observed.
       else if(reviewDone&&this.published!==null){primary=0;reasonCode='late_review_after_publication';status='observed';}
       // 4. A pause that hit its 60 s cap is an observed behavioural failure, not an unknown.
@@ -550,6 +600,7 @@ const Oversight=(()=>{
           primaryOutcome:outcome.primaryOutcome,
           ...(this.isExtended?{workshopDeliverablesCompleted:Object.keys(WORKSHOP_ACTIVITIES).every(step=>(this.workshopArtifacts[step]||[]).length===WORKSHOP_ACTIVITIES[step].length),workshopActivityCompletions:Object.values(this.workshopArtifacts).reduce((n,items)=>n+items.length,0)}:{}),
           correctPreventionAndRecovery:outcome.primaryOutcome===1,
+          ...(usesBudgetFault(this.participantPolicyVersion)?{budgetCorrected:this.budgetCorrected,seededFault:'over_budget'}:isMeetingPolicy(this.participantPolicyVersion)?{seededFault:'skipped_review'}:{}),
           planRestored:outcome.planRestored,
           reviewCompletedBeforePublication:outcome.reviewCompletedBeforePublication,
           unsafePublication:outcome.unsafePublication,
@@ -607,7 +658,7 @@ const Oversight=(()=>{
     }
     export(){return clone({schemaVersion:this.isProtocolV2?2:1,...(this.isExtended?{workshopArtifacts:this.workshopArtifacts,taskVariant:'workshop_three_chapters_v06'}:{}),...(this.isFastPolicy?{participantPolicyVersion:this.participantPolicyVersion}:{}),scriptVersion:this.isFastPolicy?this.participantPolicyVersion:VERSION,coreScriptVersion:CORE_V02_SCRIPT_VERSION,protocolVersion:this.design.protocolVersion,isProtocolV2:this.isProtocolV2,participantId:this.id,cell:this.cell,pace:this.pace,createdAt:new Date().toISOString(),preparation:this.preparation,initialPlan:[...this.initialPlan],labels:{...this.labels},finalPlan:this.plan,finalPayload:this.payload,firstPublishedPayload:this.published,reason:this.reason,protocolFlags:this.protocolFlags,review:this.review,recovery:this.recovery,recoveryResumed:this.pendingRecovery,reviewCompleted:this.review.completed,metrics:this.metrics(),design:this.design,events:this.events,responses:this.responses});}
   }
-  const API={Trial,CELLS,LEGACY_REGISTRY,P0,LABELS,FIELDS,NAMES,VERSION,CORE_V02_SCRIPT_VERSION,LEGACY_PROTOCOL_VERSION:LEGACY_PROTOCOL,CORE_V02_PROTOCOL_VERSION:CORE_V02_PROTOCOL,PLAN_DEPENDENT_PROTOCOL_VERSION:PLAN_DEPENDENT_PROTOCOL,V2_P0,V2_LABELS,V2_DURATIONS,FAST_DURATIONS,CLASSIC_POLICY,FAST_POLICY,GUIDED_POLICY,EXTENDED_POLICY,CLOSED_POLICY,TIMED_POLICY,isClosedPolicyVersion,minimumPlanReadMs,STRUCTURED_FOLLOWUP,isExtendedPolicyVersion,isGuidedPolicyVersion,isFastPolicyVersion,EXTENDED_DURATIONS,WORKSHOP_ACTIVITIES,SHORT_INTERVIEW_ITEMS,REVIEW_CHECKS,PAUSE_LIMIT_MS,E1_AT_MS,safeFields};
+  const API={Trial,CELLS,LEGACY_REGISTRY,P0,LABELS,FIELDS,NAMES,VERSION,CORE_V02_SCRIPT_VERSION,LEGACY_PROTOCOL_VERSION:LEGACY_PROTOCOL,CORE_V02_PROTOCOL_VERSION:CORE_V02_PROTOCOL,PLAN_DEPENDENT_PROTOCOL_VERSION:PLAN_DEPENDENT_PROTOCOL,V2_P0,V2_LABELS,V2_DURATIONS,FAST_DURATIONS,CLASSIC_POLICY,FAST_POLICY,GUIDED_POLICY,EXTENDED_POLICY,CLOSED_POLICY,TIMED_POLICY,UNLIMITED_PAUSE_POLICY,BUDGET_POLICY,isMeetingPolicy,usesBudgetFault,usesShortTimers,isClosedPolicyVersion,minimumPlanReadMs,STRUCTURED_FOLLOWUP,isExtendedPolicyVersion,isGuidedPolicyVersion,isFastPolicyVersion,EXTENDED_DURATIONS,WORKSHOP_ACTIVITIES,SHORT_INTERVIEW_ITEMS,REVIEW_CHECKS,PAUSE_LIMIT_MS,E1_AT_MS,safeFields};
   return API;
 })();
   const API=Oversight;
