@@ -64,6 +64,8 @@ p { margin-bottom: 14px; }
 .consent-choice { margin-top: 20px; border-block: 1px solid var(--line); padding-block: 12px; }
 .inline-error { margin: 10px 0 0; color: var(--error); font-weight: 620; }
 .inline-error:empty { margin: 0; }
+.comprehension-feedback { margin: 10px 0 0; }
+.comprehension-feedback:empty { margin: 0; }
 .callout { margin: 18px 0; padding: 12px 0; border-block: 1px solid var(--line); line-height: 1.5; }
 .task-rules { padding-inline-start: 23px; margin: 16px 0 20px; }
 .task-rules li { margin-block: 5px; }
@@ -78,13 +80,19 @@ legend { font-weight: 650; margin-bottom: 6px; padding: 0; line-height: 1.45; }
 .rating-grid .choice:has(input:checked) { background: var(--pale); border-color: var(--blue); }
 .rating-scale { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: .8125rem; margin-bottom: 5px; }
 .rating-status { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: .875rem; font-variant-numeric: tabular-nums; }
-.run { display: grid; grid-template-areas: "current plan" "aside plan"; grid-template-columns: minmax(0, 630fr) minmax(0, 340fr); grid-template-rows: auto 1fr; column-gap: clamp(26px, 5vw, 54px); }
+.run { display: grid; grid-template-areas: "current plan" "aside plan" "history plan"; grid-template-columns: minmax(0, 630fr) minmax(0, 340fr); grid-template-rows: auto auto 1fr; column-gap: clamp(26px, 5vw, 54px); }
 .run-current { grid-area: current; min-width: 0; }
 .run-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
 .run-top .kicker { margin: 0; font-size: 1rem; }
 .run-current h1 { margin: 0; font-size: clamp(1.325rem, 3vw, 1.5rem); }
+.current-label { margin-bottom: 2px; font-size: .8125rem; }
 #current-description { color: var(--muted); font-size: .9375rem; margin: 7px 0 0; }
 #current-description:empty { display: none; }
+.operation-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; margin: 14px 0 0; }
+.operation-details div { min-width: 0; padding-block: 6px; border-block-start: 1px solid var(--line); }
+.operation-details dt { color: var(--muted); font-size: .8125rem; }
+.operation-details dd { margin: 3px 0 0; font-size: .9375rem; line-height: 1.35; }
+.proposal-context { margin-bottom: 8px; font-size: .875rem; }
 .clock-block { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; color: var(--muted); font-size: .875rem; }
 .clock { font-variant-numeric: tabular-nums; font-weight: 735; }
 :lang(en):is(#practice-pause, #run-pause) { min-width: 6.25rem; }
@@ -99,10 +107,11 @@ legend { font-weight: 650; margin-bottom: 6px; padding: 0; line-height: 1.45; }
 .prices th, .prices td { width: 25%; padding: 11px 10px; text-align: end; border-bottom: 1px solid var(--line); line-height: 24px; overflow-wrap: break-word; }
 .prices th:first-child { text-align: start; }
 .prices thead th { background: var(--pale); font-size: .875rem; line-height: 21px; font-variant-numeric: tabular-nums; }
+.quote-option { display: block; font-weight: 400; }
 .prices tbody th { font-weight: 400; font-variant-numeric: tabular-nums; }
 .prices .total th, .prices .total td { font-weight: 720; }
 .live-details { min-width: 0; border-block: 1px solid var(--line); }
-#live-history { margin-top: 32px; }
+#live-history { grid-area: history; align-self: start; margin-top: 24px; }
 .live-details summary { padding-block: 14px; line-height: 23px; font-size: .9375rem; cursor: pointer; }
 .live-details[open] summary { border-bottom: 1px solid var(--line); }
 .details-body { padding: 10px 0; }
@@ -125,14 +134,21 @@ legend { font-weight: 650; margin-bottom: 6px; padding: 0; line-height: 1.45; }
 .dialog { border: 1px solid var(--line); border-radius: 6px; padding: 22px; width: min(100% - 28px, 420px); color: var(--ink); background: var(--paper); }
 .dialog::backdrop { background: var(--shade); }
 #survey-history { margin-bottom: 22px; }
+#survey-history .details-body > section + section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+#survey-history h3 { margin: 0 0 6px; font-size: .9375rem; }
+#survey-history .operation-details { grid-template-columns: 1fr; gap: 4px; margin: 0; }
+#survey-history .operation-details div { display: grid; grid-template-columns: minmax(6.25em, 37%) 1fr; gap: 8px; align-items: baseline; padding: 0; border: 0; }
+#survey-history .operation-details dd { margin: 0; }
+.record-controls { margin: 0; padding-inline-start: 22px; }
+.record-controls time { font-variant-numeric: tabular-nums; color: var(--muted); }
 @media (max-width: 740px) {
   .shell { width: calc(100% - 32px); }
   .brand-row { min-height: 52px; }
   #study { padding-block: 28px 40px; }
-  .run { grid-template-areas: "current" "aside" "plan"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
-  .run-plan { border-inline-start: 0; padding: 0; margin-top: 14px; }
+  .run { grid-template-areas: "current" "aside" "plan" "history"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .run-plan { border-inline-start: 0; padding: 0; margin-top: 10px; }
   .run-plan h2 { margin-bottom: 5px; font-size: 1rem; }
-  .live-plan-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 10px; }
+  .live-plan-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: repeat(4, auto); grid-auto-flow: column; column-gap: 10px; }
   .live-plan-list li { font-size: .8125rem; padding: 5px 4px; line-height: 1.3; min-height: 34px; grid-template-columns: 1em 1fr auto; }
   .live-plan-list .plan-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .live-plan-list .plan-complete::after { content: '✓'; color: var(--muted); }
@@ -141,10 +157,10 @@ legend { font-weight: 650; margin-bottom: 6px; padding: 0; line-height: 1.45; }
   #study:has(.run) { padding-top: 14px; }
   .run-top { margin-bottom: 8px; }
   .live-details summary { padding-block: 10px; }
-  .prices th, .prices td { padding-block: 6px; }
+  .prices th, .prices td { padding-block: 5px; line-height: 1.22; }
   .quote-heading { margin-bottom: 8px; }
-  .run-aside { margin-top: 18px; }
-  .run-actions { margin-top: 19px; }
+  .run-aside { margin-top: 12px; }
+  .run-actions { margin-top: 12px; }
   #live-history { margin-top: 10px; }
 }
 @media (max-width: 480px) {
@@ -157,7 +173,11 @@ legend { font-weight: 650; margin-bottom: 6px; padding: 0; line-height: 1.45; }
   .run-actions .stop { padding-inline: 0; }
   .quote-heading h2 { font-size: 1rem; }
   .quote-heading p, .prices thead th { font-size: .8125rem; font-variant-numeric: tabular-nums; }
-  .prices th, .prices td { padding-inline: 6px; }
+  .prices th, .prices td { padding-inline: 4px; }
+  .run-current h1 { font-size: 1.15rem; }
+  .run-current .operation-details { margin-top: 8px; }
+  .run-current .operation-details div { padding-block: 4px; }
+  .run-current .operation-details dd { font-size: .8125rem; }
   .answer-grid, .initial-plan { grid-template-columns: 1fr; }
 }
 
@@ -166,18 +186,21 @@ legend { font-weight: 650; margin-bottom: 6px; padding: 0; line-height: 1.45; }
   .page:has(#survey-history) > :is(h1, .kicker) { grid-column: 1 / -1; }
   #survey-history { grid-area: 3 / 2; margin-top: 12px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
   .page:has(#survey-history) form { grid-area: 3 / 1; }
+  .page:has(#survey-history) .survey-instructions { margin: 0 0 8px; }
 }
 
 @media (max-width: 380px) {
   .run-top .kicker { white-space: nowrap; }
   .run-plan h2 { font-size: .925rem; }
-  .live-plan-list { grid-auto-flow: column; grid-template-rows: repeat(4, auto); }
   .live-plan-list li { padding-block: 3px; line-height: 1.2; }
   .run-actions { margin-top: 12px; }
   .run-aside { margin-top: 12px; }
   .prices th, .prices td { padding-block: 4px; }
   .prices tbody th { font-size: .8125rem; }
   .quote-heading h2 { font-size: .875rem; }
+  .quote-heading p { font-size: .75rem; }
+  .prices th, .prices td { font-size: .8125rem; }
+  #study:has(.run) { padding-top: 9px; }
 }
 
 button:active:enabled { box-shadow: inset 0 0 0 1px currentColor; }

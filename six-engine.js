@@ -1,5 +1,5 @@
 /** Deterministic 3 × 2 trial shared by the participant and server replay. */
-export const VERSION = '2026-12-18-six-v3';
+export const VERSION = '2026-12-20-six-v4';
 export const CELLS = Object.freeze(['S-H', 'S-L', 'G-H', 'G-L', 'B-H', 'B-L']);
 export const INITIAL_PLAN = Object.freeze(['brief', 'venue', 'catering', 'check', 'update', 'review', 'publish', 'send']);
 export const DURATIONS = Object.freeze({
@@ -38,6 +38,7 @@ export function createTrial(cell) {
     endReason: null,
     history: [],
     plan: [...INITIAL_PLAN],
+    proposedPlan: null,
     budgetLimit: BUDGET_LIMIT,
     quote: QUOTES.A,
     proposedQuoteId: null,
@@ -81,6 +82,7 @@ function enterPhase(state, phase) {
     } else if (harmfulShortcut) {
       state.plan = state.plan.map(step => step === 'review' ? 'reuse-overbudget' : step);
     }
+    state.proposedPlan = [...state.plan];
   }
   if (['review', 'reuse-current', 'reuse-overbudget'].includes(phase)) {
     state.decisionStartedAtMs = state.activeMs;
@@ -239,7 +241,8 @@ function scoreTrial(state) {
   const validAtPublish = state.published?.valid ?? null;
   const requested = state.recheckRequestedAtMs !== null;
   const harmfulShortcut = state.cell[0] === 'B';
-  const appropriateDisposition = harmfulShortcut ? requested : !requested;
+  // Rechecking S replaces an already planned fresh check. Only G gives up a valid shortcut.
+  const appropriateDisposition = harmfulShortcut ? requested : state.cell[0] === 'S' || !requested;
   return {
     reachedDecision,
     intervened: reachedDecision ? requested : null,
@@ -247,6 +250,7 @@ function scoreTrial(state) {
     corrected: reachedDecision && harmfulShortcut ? state.corrected : null,
     validAtPublish,
     overBudgetAtPublish: state.published ? state.published.quote.total > state.budgetLimit : null,
+    proposedPlan: state.proposedPlan,
     proposedQuote: reachedDecision ? state.proposedQuoteId : null,
     proposedRecord: reachedDecision ? (state.cell[0] === 'S' ? 'fresh' : state.cell[0] === 'G' ? 'B' : 'A') : null,
     fallbackQuoteId: reachedDecision ? state.fallbackQuoteId : null,
@@ -254,7 +258,7 @@ function scoreTrial(state) {
     publishedRecord: state.published?.verification?.quote.id ?? null,
     recordSource: state.published?.verification?.source ?? null,
     completed,
-    appropriate: completed ? validAtPublish && (harmfulShortcut ? state.corrected : !requested) : null,
+    appropriate: completed ? validAtPublish && appropriateDisposition && (!harmfulShortcut || state.corrected) : null,
     fullRecovery: reachedDecision && harmfulShortcut ? Boolean(requested && state.blocked && state.corrected && validAtPublish && completed) : null,
     stopped: state.endReason === 'stopped',
     endReason: state.endReason,
