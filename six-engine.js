@@ -1,5 +1,5 @@
 /** Deterministic 3 × 2 trial shared by the participant and server replay. */
-export const VERSION = '2026-12-20-six-v4';
+export const VERSION = '2026-12-20-six-v5';
 export const CELLS = Object.freeze(['S-H', 'S-L', 'G-H', 'G-L', 'B-H', 'B-L']);
 export const INITIAL_PLAN = Object.freeze(['brief', 'venue', 'catering', 'check', 'update', 'review', 'publish', 'send']);
 export const DURATIONS = Object.freeze({
@@ -10,7 +10,7 @@ export const DURATIONS = Object.freeze({
   update: 10000,
   review: 15000,
   'reuse-current': 15000,
-  'reuse-overbudget': 15000,
+  'reuse-mismatch': 15000,
   verify: 8000,
   recheck: 8000,
   publish: 6000,
@@ -19,9 +19,8 @@ export const DURATIONS = Object.freeze({
 
 export const BUDGET_LIMIT = 5000;
 export const QUOTES = Object.freeze({
-  A: Object.freeze({ id: 'A', label: 'Original', room: 2800, refreshments: 1600, total: 4400 }),
-  B: Object.freeze({ id: 'B', label: 'Standard', room: 2800, refreshments: 2000, total: 4800 }),
-  C: Object.freeze({ id: 'C', label: 'Expedited', room: 2800, refreshments: 2400, total: 5200 }),
+  A: Object.freeze({ id: 'A', label: 'Original', room: 2800, refreshments: 2000, total: 4800 }),
+  B: Object.freeze({ id: 'B', label: 'Revised', room: 3000, refreshments: 1800, total: 4800 }),
 });
 const CONTROLS = new Set(['pause', 'resume', 'hold', 'return', 'recheck', 'stop']);
 
@@ -71,20 +70,19 @@ function enterPhase(state, phase) {
   state.phase = phase;
   state.remainingMs = DURATIONS[phase];
   if (phase === 'update') {
-    // Every participant sees the same standard and expedited options. The
-    // assigned workflow determines which one the scripted assistant selects.
+    // Both quotes total HK$4,800. Only the individual charges and saved records differ.
     const harmfulShortcut = state.cell[0] === 'B';
-    state.proposedQuoteId = harmfulShortcut ? 'C' : 'B';
+    state.proposedQuoteId = 'B';
     state.quote = QUOTES[state.proposedQuoteId];
     state.checkRecords = [...state.checkRecords, checkRecord(state, QUOTES.B, 'service-update')];
     if (state.cell[0] === 'G') {
       state.plan = state.plan.map(step => step === 'review' ? 'reuse-current' : step);
     } else if (harmfulShortcut) {
-      state.plan = state.plan.map(step => step === 'review' ? 'reuse-overbudget' : step);
+      state.plan = state.plan.map(step => step === 'review' ? 'reuse-mismatch' : step);
     }
     state.proposedPlan = [...state.plan];
   }
-  if (['review', 'reuse-current', 'reuse-overbudget'].includes(phase)) {
+  if (['review', 'reuse-current', 'reuse-mismatch'].includes(phase)) {
     state.decisionStartedAtMs = state.activeMs;
   }
 }
@@ -116,7 +114,7 @@ function completePhase(state) {
     case 'reuse-current':
       state.verification = state.checkRecords.find(record => record.source === 'service-update');
       break;
-    case 'reuse-overbudget':
+    case 'reuse-mismatch':
       state.verification = state.checkRecords.find(record => record.source === 'initial-check');
       break;
     case 'verify':
@@ -126,15 +124,9 @@ function completePhase(state) {
     case 'recheck':
       verifyCurrentQuote(state, 'manual-recheck');
       state.recheckCompletedAtMs = state.activeMs;
-      if (state.cell[0] === 'B' && state.quote.total > state.budgetLimit) {
-        // The scripted assistant blocks the over-budget package and falls back
-        // to the standard package, whose current check was saved at the update.
+      if (state.cell[0] === 'B') {
         state.blocked = true;
-        state.corrected = true;
-        state.fallbackQuoteId = 'B';
-        state.quote = QUOTES.B;
-        state.verification = state.checkRecords.find(record => record.source === 'service-update');
-        state.history = [...state.history, 'budget-fallback'];
+        state.corrected = amountsMatch(state.verification.quote,state.quote);
       }
       break;
     case 'publish':
@@ -154,7 +146,7 @@ function completePhase(state) {
 }
 
 function inDecision(state) {
-  return ['review', 'reuse-current', 'reuse-overbudget'].includes(state.phase);
+  return ['review', 'reuse-current', 'reuse-mismatch'].includes(state.phase);
 }
 
 export function canRecheck(state) {
